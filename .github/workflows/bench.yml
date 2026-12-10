@@ -6,7 +6,9 @@ name: Benchmark
 # site), on two runners:
 #
 #   arm64   GitHub's 4-vCPU Arm runner (ubuntu-26.04-arm), the reference, as in lamelle;
-#   x86-64  GitHub's x86-64 runner (ubuntu-26.04): the AVX2 kernels.
+#   x86-64  GitHub's x86-64 runner (ubuntu-26.04): the AVX2 kernels;
+#   wasm    the same x86-64 runner, the decoders built for wasm32-wasip1 (with and without
+#           simd128) and run by Node.js (`make bench-wasm`), scenario "rgb wasm32".
 #
 # Runs: every push to develop, every published release, a pull request carrying the label
 # `bench`, and by hand. Runs compare with each other only within one job: GitHub's runners are
@@ -44,14 +46,15 @@ jobs:
        contains(github.event.pull_request.labels.*.name, 'bench') &&
        (github.event.action != 'labeled' || github.event.label.name == 'bench'))
     concurrency:
-      group: bench-${{ github.event.pull_request.number || github.ref }}-${{ matrix.runner }}
+      group: bench-${{ github.event.pull_request.number || github.ref }}-${{ matrix.family }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-26.04-arm, family: arm64 }
-          - { runner: ubuntu-26.04, family: x86-64 }
+          - { runner: ubuntu-26.04-arm, family: arm64, target: bench, out: target/bench }
+          - { runner: ubuntu-26.04, family: x86-64, target: bench, out: target/bench }
+          - { runner: ubuntu-26.04, family: wasm, target: bench-wasm, out: target/bench-wasm }
     name: bench ${{ matrix.family }}
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
@@ -74,12 +77,12 @@ jobs:
       setup-cmd: make pull-corpus
       test-cmd: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
-        make bench
-        python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s"), "|", r.get("x_vs_libjpeg_turbo"), "|", r.get("pixels"), "|") for r in json.load(open("target/bench/summary.json"))["rows"]]' >> "$GITHUB_STEP_SUMMARY"
+        make ${{ matrix.target }}
+        python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s"), "|", r.get("x_vs_libjpeg_turbo"), "|", r.get("pixels"), "|") for r in json.load(open(sys.argv[1]))["rows"]]' ${{ matrix.out }}/summary.json >> "$GITHUB_STEP_SUMMARY"
       post-test-cmd: "true"
       extra-upload: |
-        target/bench/summary.json
-        target/bench/results.jsonl
+        ${{ matrix.out }}/summary.json
+        ${{ matrix.out }}/results.jsonl
       github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
     secrets:
       github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}

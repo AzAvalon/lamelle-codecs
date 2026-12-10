@@ -2,6 +2,7 @@
 //! directories in `LAMELLE_JPEG_CORPUS` (separated by `:`; real tiles stay outside the
 //! repository), in RGB, RGBA and gray, at every scale, and as tiles with JPEGTABLES.
 //! `LAMELLE_JPEG_SIMD` picks the instruction set, as for every test.
+#![cfg(not(target_family = "wasm"))]
 
 use lamelle_codecs_bench::corpus::{Tile, read_dir, split_tables, synthetic_dir};
 use lamelle_codecs_bench::decoders::{Decode, Format, Lamelle, Turbo};

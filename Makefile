@@ -7,7 +7,7 @@ SHELL := /bin/bash
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint hack rules parity pull-corpus check-corpus bench bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint hack rules parity pull-corpus check-corpus bench bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -126,6 +126,7 @@ coverage:
 CORPUS_BUCKET ?= s3://lamelle-ci-assets/codecs/jpeg
 CORPUS_DIR ?= $(CURDIR)/target/corpus
 BENCH_OUT ?= $(CURDIR)/target/bench
+BENCH_WASM_OUT ?= $(CURDIR)/target/bench-wasm
 BENCH_ROUNDS ?= 7
 BENCH_REPS ?= 5
 BENCH_CORPORA ?= svs philips ndpi bif dense rgb gray
@@ -149,6 +150,30 @@ bench:
 	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
+
+## The same on WebAssembly (wasm32-wasip1) under Node.js (tools/wasi-run.mjs): lamelle-jpeg with
+## and without simd128, zune-jpeg and petunia-jpeg, as external decoders of the native harness
+## (pixels checked against libjpeg-turbo's hashes), scenario "rgb wasm32". Results in
+## BENCH_WASM_OUT.
+WASM_BENCH = target/wasm32-wasip1/release/lamelle-codecs-bench.wasm
+WASM_BENCH_SCALAR = target/wasm-scalar/wasm32-wasip1/release/lamelle-codecs-bench.wasm
+bench-wasm:
+	cargo build --release --locked -p lamelle-codecs-bench
+	RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1
+	RUSTFLAGS="-C target-feature=-simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-scalar
+	mkdir -p $(BENCH_WASM_OUT)/bin
+	for side in lamelle-jpeg@simd:$(WASM_BENCH):lamelle-jpeg lamelle-jpeg@scalar:$(WASM_BENCH_SCALAR):lamelle-jpeg \
+		zune-jpeg:$(WASM_BENCH):zune-jpeg petunia-jpeg:$(WASM_BENCH):petunia-jpeg; do \
+		IFS=: read -r id wasm decoder <<< "$$side"; \
+		printf '#!/bin/sh\nexec node --no-warnings %s %s external %s "$$@"\n' \
+			$(CURDIR)/tools/wasi-run.mjs $(CURDIR)/$$wasm $$decoder > $(BENCH_WASM_OUT)/bin/$$id; \
+		chmod +x $(BENCH_WASM_OUT)/bin/$$id; \
+	done
+	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --decoders none --scenario "rgb wasm32" \
+		--rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
+		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
+		$(foreach d,lamelle-jpeg@simd lamelle-jpeg@scalar zune-jpeg petunia-jpeg,--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
+		--flags "$$(rustc -V), wasm32-wasip1 (+simd128 / -simd128), Node.js $$(node -v)" --out $(BENCH_WASM_OUT)
 
 ## The bench site from BENCH_OUT alone (no history), in target/site, as the pages job writes it.
 bench-site:

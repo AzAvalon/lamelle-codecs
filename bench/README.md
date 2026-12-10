@@ -22,6 +22,17 @@ Other builds (libjpeg-turbo's C library through a small C program, an earlier bu
 decoder) join a run as external commands: `--external <id>=<command>`. A command takes
 `-reps <n> <files>` and prints `median_ms=<ms>` after two warm-up passes; with `-fnv <files>` it
 prints the FNV-1a 64 of each file's RGB pixels, which the run compares with libjpeg-turbo's.
+An external's id is `<lib>` or `<lib>@<variant>` (the row's `lib` and `variant`).
+`lamelle-codecs-bench external <decoder>` makes the bench binary itself such a command.
+
+## WebAssembly
+
+`make bench-wasm` builds the bench binary for wasm32-wasip1 twice (with and without simd128) and
+runs it under Node.js (`tools/wasi-run.mjs`, no other runtime) as external decoders of the
+native harness: `lamelle-jpeg` (variant `simd`, then `scalar` for the build without simd128),
+`zune-jpeg` and `petunia-jpeg`, on the same corpora, pixels checked against libjpeg-turbo's
+hashes. Its rows have the scenario `rgb wasm32` (a section of its own on the site), results in
+`BENCH_WASM_OUT` (default `target/bench-wasm`).
 
 ## How it measures
 
@@ -61,9 +72,10 @@ them), and come from slides of that bucket only:
 |---|---|
 | `make pull-corpus` | downloads the corpora to `CORPUS_DIR` (default `target/corpus`) and checks them |
 | `make bench` | the run, on core `BENCH_CPU`, results in `BENCH_OUT` (default `target/bench`) |
+| `make bench-wasm` | the WebAssembly run under Node.js, results in `BENCH_WASM_OUT` |
 | `make bench-site` | the site of `BENCH_OUT` alone, in `target/site` |
 | `make bench-preview` | serves `target/site` on `PORT` (default 18767) |
 | `make parity` | the pixel tests, also on the directories of `LAMELLE_JPEG_CORPUS` |
 
-`.github/workflows/bench.yml` runs `make pull-corpus bench` on GitHub's Arm and x86-64 runners
-and publishes the site.
+`.github/workflows/bench.yml` runs `make pull-corpus bench` on GitHub's Arm and x86-64 runners,
+and `make bench-wasm` on the x86-64 runner, and publishes all three on one site.

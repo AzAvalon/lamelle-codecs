@@ -1,5 +1,6 @@
 //! Each decoder compared, decoding into a caller's buffer of RGB (or RGBA, gray) pixels.
 
+#[cfg(not(target_family = "wasm"))]
 use turbojpeg::{Decompressor, Image, ScalingFactor};
 
 /// The pixel layouts compared.
@@ -66,14 +67,17 @@ impl Decode for Lamelle {
 }
 
 /// libjpeg-turbo through the `turbojpeg` crate (its TurboJPEG API), as lamelle uses it.
+#[cfg(not(target_family = "wasm"))]
 pub struct Turbo(pub Decompressor);
 
+#[cfg(not(target_family = "wasm"))]
 impl Turbo {
     pub fn new() -> Result<Self, Error> {
         Ok(Self(Decompressor::new()?))
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Decode for Turbo {
     fn size(&mut self, data: &[u8], eighths: u8) -> Result<(usize, usize), Error> {
         let scaled = self
