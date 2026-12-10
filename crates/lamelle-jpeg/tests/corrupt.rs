@@ -1,0 +1,39 @@
+//! Damaged files give an error or an image, never a panic: every truncation, and bytes flipped
+//! all over each synthetic file.
+
+mod common;
+
+use common::{decode, synthetic_files};
+use lamelle_jpeg::{Decoder, PixelFormat};
+
+#[test]
+fn truncated_files_do_not_panic() {
+    let mut decoder = Decoder::new();
+    for (_, data) in synthetic_files() {
+        let step = (data.len() / 300).max(1);
+        for len in (0..data.len()).step_by(step) {
+            let _ = decode(&mut decoder, &data[..len], PixelFormat::Rgb, 8);
+        }
+    }
+}
+
+#[test]
+fn flipped_bytes_do_not_panic() {
+    let mut decoder = Decoder::new();
+    let mut state = 0x1234_5678_9ABC_DEF0u64;
+    for (_, data) in synthetic_files() {
+        for round in 0..200 {
+            let mut damaged = data.clone();
+            for _ in 0..1 + round % 4 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let at = (state % damaged.len() as u64) as usize;
+                damaged[at] ^= (state >> 32) as u8 | 1;
+            }
+            for (format, eighths) in [(PixelFormat::Rgb, 8), (PixelFormat::Gray, 3)] {
+                let _ = decode(&mut decoder, &damaged, format, eighths);
+            }
+        }
+    }
+}

@@ -34,6 +34,10 @@ pub fn decode(
     eighths: u8,
 ) -> Result<Vec<u8>> {
     let (width, height) = decoder.read_header(data)?.scaled_size(eighths);
+    // A damaged header can claim 65500 by 65500: the tests skip what is not a test file.
+    if u64::from(width) * u64::from(height) > 1 << 24 {
+        return Err(lamelle_jpeg::Error::InvalidSize);
+    }
     let row = width as usize * format.bytes_per_pixel();
     let mut out = vec![0; row * height as usize];
     decoder.decode_into(

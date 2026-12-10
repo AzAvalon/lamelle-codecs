@@ -1,7 +1,7 @@
 [workspace]
 # crates/: the decoders (lamelle-jpeg). bench/: the speed comparison with other decoders. The fuzz
 # targets (crates/lamelle-jpeg/fuzz, nightly) are a workspace of their own.
-members = ["crates/lamelle-jpeg"]
+members = ["bench", "crates/lamelle-jpeg"]
 resolver = "3"
 
 [workspace.package]

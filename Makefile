@@ -7,7 +7,7 @@ SHELL := /bin/bash
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint hack test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint hack parity test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -31,7 +31,7 @@ pre-commit:
 ## Unit and integration tests (every feature, then without the vector kernels: no unsafe code),
 ## then the doc tests.
 test:
-	cargo nextest run --workspace --all-features --no-fail-fast
+	cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast
 	cargo nextest run -p lamelle-jpeg --no-default-features --no-fail-fast
 	cargo test -p lamelle-jpeg --doc --all-features
 
@@ -47,6 +47,13 @@ test-wasm:
 		CARGO_TARGET_WASM32_WASIP1_RUNNER="node $(CURDIR)/tools/wasi-run.mjs" RUSTFLAGS="-C target-feature=$$simd" \
 			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1; \
 	done
+
+## Pixels against libjpeg-turbo (the turbojpeg crate, built from source: needs cmake and nasm) on
+## the synthetic files and on the directories of LAMELLE_JPEG_CORPUS (`:`-separated; real tiles
+## are not in the repository), in every format and at every scale, at each ISA cap of ISAS too.
+parity:
+	cargo test --profile ci -p lamelle-codecs-bench --test parity
+	for isa in $(ISAS); do LAMELLE_JPEG_SIMD=$$isa cargo test --profile ci -p lamelle-codecs-bench --test parity; done
 
 ## x86-64 without the repository's x86-64-v3 default (.cargo/config.toml).
 test-baseline-cpu:
