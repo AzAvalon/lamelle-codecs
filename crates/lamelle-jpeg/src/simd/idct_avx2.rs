@@ -102,9 +102,10 @@ fn rows(block: &Block) -> [__m256i; 4] {
 unsafe fn store_halves(v: __m128i, low: *mut u8, high: *mut u8) {
     // SAFETY: `low` is writable for 8 bytes (the caller).
     unsafe { _mm_storel_epi64(low.cast(), v) };
-    let v = _mm_castsi128_pd(v);
+    // `_mm_storel_epi64`, not `_mm_storeh_pd`: the latter takes an `f64` pointer, 8-byte aligned.
+    let v = _mm_unpackhi_epi64(v, v);
     // SAFETY: `high` is writable for 8 bytes (the caller).
-    unsafe { _mm_storeh_pd(high.cast(), v) };
+    unsafe { _mm_storel_epi64(high.cast(), v) };
 }
 
 /// Pass 2 of rows `y` (first 128 bits) and `7 - y` (second): per 128 bits, samples 0 to 3 then
