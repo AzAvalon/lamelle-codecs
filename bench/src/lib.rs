@@ -3,3 +3,5 @@
 
 pub mod corpus;
 pub mod decoders;
+#[cfg(not(target_family = "wasm"))]
+pub mod reference;

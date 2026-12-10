@@ -6,6 +6,7 @@
 
 use lamelle_codecs_bench::corpus::{Tile, read_dir, split_tables, synthetic_dir};
 use lamelle_codecs_bench::decoders::{Decode, Format, Lamelle, Turbo};
+use lamelle_codecs_bench::reference::TurboRaw;
 use std::path::PathBuf;
 
 fn corpora() -> Vec<(PathBuf, Vec<Tile>)> {
@@ -114,4 +115,112 @@ fn tiles_with_jpegtables_give_the_bytes_of_the_whole_file() {
             );
         }
     }
+}
+
+/// The test files of more than 8 bits (12-bit DCT, lossless up to 16 bits) and the lossless
+/// files of 2 to 8 bits.
+fn wide_files() -> Vec<Tile> {
+    let dir = synthetic_dir().join("../wide");
+    read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()))
+}
+
+#[test]
+fn wide_samples_are_those_of_libjpeg_turbo() {
+    let (mut lamelle, mut turbo) = (lamelle_jpeg::Decoder::new(), TurboRaw::new().unwrap());
+    let (mut turbo8, mut lamelle8) = (Turbo::new().unwrap(), Lamelle::default());
+    let mut failures = Vec::new();
+    let mut checks = 0;
+    for tile in wide_files() {
+        let header = lamelle.read_header(&tile.data).unwrap();
+        for format in [Format::Rgb, Format::Rgba, Format::Gray] {
+            let (expected, got) = if header.is_wide() {
+                let Ok(expected) = turbo.decode_wide(&tile.data, format) else {
+                    continue;
+                };
+                let pixel_format = match format {
+                    Format::Rgb => lamelle_jpeg::PixelFormat::Rgb,
+                    Format::Rgba => lamelle_jpeg::PixelFormat::Rgba,
+                    Format::Gray => lamelle_jpeg::PixelFormat::Gray,
+                };
+                let stride = header.width as usize * format.bytes_per_pixel();
+                let mut got = vec![0u16; stride * header.height as usize];
+                let options = lamelle_jpeg::DecodeOptions::new(pixel_format);
+                let got = lamelle
+                    .decode_into_u16(&tile.data, &options, &mut got, stride)
+                    .map(|_| got)
+                    .map_err(|it| it.to_string());
+                (expected, got)
+            } else {
+                let Ok(expected) = decode(&mut turbo8, &tile.data, format, 8) else {
+                    continue;
+                };
+                let widen = |it: Vec<u8>| it.into_iter().map(u16::from).collect::<Vec<_>>();
+                (
+                    widen(expected),
+                    decode(&mut lamelle8, &tile.data, format, 8).map(widen),
+                )
+            };
+            checks += 1;
+            match got {
+                Ok(got) if got == expected => {}
+                Ok(got) => {
+                    let differ = got.iter().zip(&expected).filter(|(a, b)| a != b).count();
+                    failures.push(format!("{} {format:?}: {differ} samples differ", tile.name));
+                }
+                Err(error) => failures.push(format!("{} {format:?}: {error}", tile.name)),
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {checks} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(checks >= 100, "{checks} checks");
+}
+
+#[test]
+fn raw_planes_are_those_of_libjpeg_turbo() {
+    let (mut lamelle, mut turbo) = (lamelle_jpeg::Decoder::new(), TurboRaw::new().unwrap());
+    let options = lamelle_jpeg::DecodeOptions::default();
+    let (mut checks, mut failures) = (0, Vec::<String>::new());
+    for (dir, tiles) in corpora() {
+        for tile in &tiles {
+            let Ok(header) = lamelle.read_header(&tile.data) else {
+                continue;
+            };
+            let components = usize::from(header.components);
+            let Ok((expected, sizes)) = turbo.decode_planes(&tile.data, components) else {
+                continue;
+            };
+            let strides: Vec<usize> = sizes.iter().map(|it| it.0).collect();
+            let mut got = vec![0; expected.len()];
+            lamelle
+                .decode_planes_into(&tile.data, &options, &mut got, &strides)
+                .unwrap_or_else(|error| panic!("{}/{}: {error}", dir.display(), tile.name));
+            // TurboJPEG pads the planes of subsampled images to whole MCUs: the samples of
+            // `plane_size` are compared.
+            let (mut ours, mut theirs) = (0, 0);
+            for (index, &(stride, padded_height)) in sizes.iter().enumerate() {
+                let (width, height) = header.plane_size(index).unwrap();
+                for y in 0..height as usize {
+                    let at = |start: usize| start + y * stride..start + y * stride + width as usize;
+                    if got[at(ours)] != expected[at(theirs)] {
+                        failures.push(format!(
+                            "{}/{}: plane {index} row {y}",
+                            dir.display(),
+                            tile.name
+                        ));
+                        break;
+                    }
+                }
+                ours += stride * height as usize;
+                theirs += stride * padded_height;
+            }
+            checks += 1;
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(checks > 10, "{checks} checks");
 }
