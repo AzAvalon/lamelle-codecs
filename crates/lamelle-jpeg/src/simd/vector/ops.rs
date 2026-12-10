@@ -15,18 +15,30 @@ pub(crate) trait Simd<const L: usize>: Copy {
     }
 
     fn add16(self, a: Self::V, b: Self::V) -> Self::V;
-    #[cfg_attr(
-        target_arch = "aarch64",
-        expect(
-            dead_code,
-            reason = "for the generic colour kernels, which arm64 does not use"
-        )
-    )]
     fn sub16(self, a: Self::V, b: Self::V) -> Self::V;
     /// The low 16 bits of each product.
     fn mul16(self, a: Self::V, b: Self::V) -> Self::V;
     fn add32(self, a: Self::V, b: Self::V) -> Self::V;
     fn sub32(self, a: Self::V, b: Self::V) -> Self::V;
+    /// The low 32 bits of each product of the 32-bit lanes.
+    fn mul32(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Shift left of the 32-bit lanes.
+    fn shl32<const N: i32>(self, a: Self::V) -> Self::V;
+    fn or(self, a: Self::V, b: Self::V) -> Self::V;
+    fn max16(self, a: Self::V, b: Self::V) -> Self::V;
+    fn min16(self, a: Self::V, b: Self::V) -> Self::V;
+    /// The exact products of the 16-bit lanes in 32 bits: those of lanes 0 to 3, then of lanes
+    /// 4 to 7. The third vector is zero if every product fits in 16 bits (signed), not zero if
+    /// one does not.
+    fn mul_wide16(self, a: Self::V, b: Self::V) -> [Self::V; 3];
+    /// Whether a bit of `v` is set.
+    fn any(self, v: Self::V) -> bool;
+    /// Logical shift right of the 16-bit lanes.
+    fn shru16<const N: i32>(self, a: Self::V) -> Self::V;
+    /// 8 16-bit lanes from each of `rows`, one per part.
+    fn load_u16(self, rows: [&[u16; 8]; L]) -> Self::V;
+    /// The 8 16-bit lanes of each part.
+    fn store16(self, v: Self::V, out: [&mut [u16; 8]; L]);
     /// The bytes of each part of `v` picked by `table` (`pshufb`); an index with its top bit set
     /// gives 0. The default goes through memory (SSE2 has no byte shuffle).
     #[cfg_attr(

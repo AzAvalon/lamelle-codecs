@@ -100,7 +100,7 @@ impl Out<'_> {
 
 /// Which coefficients of a block are nonzero, for the shortcuts of the transform.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sparsity {
+pub(super) enum Sparsity {
     /// Only the DC coefficient.
     Flat,
     /// Only the top-left 4 by 4.
@@ -110,7 +110,7 @@ enum Sparsity {
 
 #[inline(always)]
 #[expect(clippy::indexing_slicing, reason = "16 groups of 4, constant indices")]
-fn sparsity(block: &Block) -> Sparsity {
+pub(super) fn sparsity(block: &Block) -> Sparsity {
     // the 64 coefficients as 16 words of 4: rows of 8 are two words each
     let (groups, _) = block.0.as_chunks::<4>();
     let word = |i: usize| -> u64 {

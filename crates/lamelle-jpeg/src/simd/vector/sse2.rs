@@ -58,6 +58,76 @@ impl Simd<1> for Sse2 {
         unsafe { _mm_sub_epi32(a, b) }
     }
     #[inline(always)]
+    fn mul32(self, a: __m128i, b: __m128i) -> __m128i {
+        #[cfg(target_feature = "sse4.1")]
+        // SAFETY: SSE4.1 is part of the target.
+        let product = unsafe { _mm_mullo_epi32(a, b) };
+        #[cfg(not(target_feature = "sse4.1"))]
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        let product = unsafe {
+            // the 64-bit products of the even lanes, then of the odd ones: their low halves
+            let even = _mm_mul_epu32(a, b);
+            let odd = _mm_mul_epu32(_mm_srli_epi64::<32>(a), _mm_srli_epi64::<32>(b));
+            _mm_unpacklo_epi32(
+                _mm_shuffle_epi32::<0b00_00_10_00>(even),
+                _mm_shuffle_epi32::<0b00_00_10_00>(odd),
+            )
+        };
+        product
+    }
+    #[inline(always)]
+    fn shl32<const N: i32>(self, a: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_slli_epi32::<N>(a) }
+    }
+    #[inline(always)]
+    fn or(self, a: __m128i, b: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_or_si128(a, b) }
+    }
+    #[inline(always)]
+    fn max16(self, a: __m128i, b: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_max_epi16(a, b) }
+    }
+    #[inline(always)]
+    fn min16(self, a: __m128i, b: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_min_epi16(a, b) }
+    }
+    #[inline(always)]
+    fn shru16<const N: i32>(self, a: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_srli_epi16::<N>(a) }
+    }
+    #[inline(always)]
+    fn load_u16(self, [row]: [&[u16; 8]; 1]) -> __m128i {
+        // SAFETY: reads the 16 bytes of `row`, unaligned.
+        unsafe { _mm_loadu_si128(row.as_ptr().cast()) }
+    }
+    #[inline(always)]
+    fn mul_wide16(self, a: __m128i, b: __m128i) -> [__m128i; 3] {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe {
+            let (low, high) = (_mm_mullo_epi16(a, b), _mm_mulhi_epi16(a, b));
+            [
+                _mm_unpacklo_epi16(low, high),
+                _mm_unpackhi_epi16(low, high),
+                _mm_xor_si128(high, _mm_srai_epi16::<15>(low)),
+            ]
+        }
+    }
+    #[inline(always)]
+    fn any(self, v: __m128i) -> bool {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_movemask_epi8(_mm_cmpeq_epi8(v, _mm_setzero_si128())) != 0xffff }
+    }
+    #[inline(always)]
+    fn store16(self, v: __m128i, [out]: [&mut [u16; 8]; 1]) {
+        // SAFETY: writes the 16 bytes of `out`, unaligned.
+        unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), v) }
+    }
+    #[inline(always)]
     fn madd(self, a: __m128i, b: __m128i) -> __m128i {
         // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
         unsafe { _mm_madd_epi16(a, b) }
