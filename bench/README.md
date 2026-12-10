@@ -37,6 +37,14 @@ native harness: `lamelle-jpeg` (variant `simd`, then `scalar` for the build with
 hashes. Its rows have the scenario `rgb wasm32` (a section of its own on the site), results in
 `BENCH_WASM_OUT` (default `target/bench-wasm`).
 
+## More than 8 bits
+
+`lamelle-codecs-bench wide --corpus <name>=<dir> ...` times 12-bit DCT and lossless images of 9
+to 16 bits: lamelle-jpeg's `decode_into_u16` against libjpeg-turbo's `tj3Decompress12` and
+`tj3Decompress16`, the only other decoder of these. RGB samples, both decoders in one process,
+each round timing each in turn; the samples are compared first. It prints one JSON row per
+decoder and corpus.
+
 ## How it measures
 
 - Every decoder decodes each corpus to RGB, into a buffer the caller owns, at full size.
