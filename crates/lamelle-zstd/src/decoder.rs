@@ -1,0 +1,234 @@
+//! The decoder: tables and buffers kept from one call to the next.
+
+use crate::block::BlockDecoder;
+use crate::destination::{Destination, OVERSHOOT};
+use crate::error::{Error, Result};
+use crate::format::BlockType;
+use crate::frame::{BlockHeader, FrameHeader, Header, can_hold_headers, skippable_len};
+use crate::options::DecodeOptions;
+use crate::output::Output;
+use crate::xxhash::XxHash64;
+
+/// Decodes zstd frames into buffers of the caller. One decoder serves many inputs in turn (the
+/// tiles of a slide): it keeps its tables, so that decoding allocates nothing once a frame of
+/// the same kind has been decoded.
+///
+/// A `Decoder` is `Send` and `Sync`; give each thread its own.
+#[derive(Default)]
+pub struct Decoder {
+    blocks: BlockDecoder,
+    options: DecodeOptions,
+    /// The end of the window and a block, for the block that a prefix ends in.
+    scratch: Vec<u8>,
+}
+
+/// How a frame ended.
+enum End {
+    /// Its last block, and its checksum.
+    Complete,
+    /// The output is full ([`Decoder::decode_prefix_into`]).
+    Full,
+}
+
+impl Decoder {
+    /// Checksums verified, the default limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_options(options: DecodeOptions) -> Self {
+        Self {
+            options,
+            ..Self::default()
+        }
+    }
+
+    pub fn options(&self) -> &DecodeOptions {
+        &self.options
+    }
+
+    pub fn set_options(&mut self, options: DecodeOptions) {
+        self.options = options;
+    }
+
+    /// Decodes all of `src` into `dst`, and returns how many bytes it wrote. `src` is one or
+    /// more frames, among which skippable frames are skipped. Content that does not fit in `dst`
+    /// is an error ([`Error::DstSizeTooSmall`]).
+    ///
+    /// Nothing is allocated for the window, whatever size a frame declares: `dst` is the window.
+    /// Bytes of `dst` behind those written may be overwritten too.
+    pub fn decode_into(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize> {
+        self.decode(src, dst, false)
+    }
+
+    /// Decodes the start of the content of `src` into `dst`, until `dst` is full or `src` ends,
+    /// and returns how many bytes it wrote. What follows is not looked at, and the checksum of a
+    /// frame that does not end in `dst` is not verified. For streams cut at a known size, such as
+    /// TIFF tiles.
+    ///
+    /// The block where `dst` fills up is decoded behind a copy of the window that it refers to
+    /// (at most `dst.len()` bytes): a frame whose window is over
+    /// [`crate::Limits::max_window_log`] is refused before that.
+    pub fn decode_prefix_into(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize> {
+        self.decode(src, dst, true)
+    }
+
+    /// Decodes all of `src` into a new vector of at most `capacity` bytes (and
+    /// [`crate::Limits::max_output`]). Frames that do not declare their size may be decoded more
+    /// than once, into larger vectors.
+    pub fn decode_to_vec(&mut self, src: &[u8], capacity: usize) -> Result<Vec<u8>> {
+        let most = capacity.min(self.options.limits.max_output);
+        let declared = crate::frame_content_size(src).ok().flatten();
+        let declared = declared.and_then(|it| usize::try_from(it).ok());
+        let mut len = declared
+            .unwrap_or_else(|| src.len().saturating_mul(4).max(64 << 10))
+            .min(most);
+        loop {
+            let mut out = Vec::new();
+            out.try_reserve_exact(len)?;
+            out.resize(len, 0);
+            match self.decode_into(src, &mut out) {
+                Ok(written) => {
+                    out.truncate(written);
+                    out.shrink_to_fit();
+                    return Ok(out);
+                }
+                Err(Error::DstSizeTooSmall) if len < most => {
+                    len = len.saturating_mul(2).min(most);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn decode(&mut self, mut src: &[u8], dst: &mut [u8], is_prefix: bool) -> Result<usize> {
+        let len = dst.len().min(self.options.limits.max_output);
+        let mut out = Output::new(dst.get_mut(..len).unwrap_or_default());
+        let mut is_first = true;
+        while !src.is_empty() && !(is_prefix && out.room() == 0) {
+            src = match &Header::read(src) {
+                &Ok(Header::Skippable { content_len }) => {
+                    (src.get(skippable_len(content_len)?..)).ok_or(Error::SrcSizeWrong)?
+                }
+                Ok(Header::Incomplete) => return Err(Error::SrcSizeWrong),
+                _ if !can_hold_headers(src) => return Err(Error::SrcSizeWrong),
+                Ok(Header::Frame(header)) => {
+                    is_first = false;
+                    match self.decode_frame(header, src, &mut out, is_prefix)? {
+                        (rest, End::Complete) => rest,
+                        (_, End::Full) => break,
+                    }
+                }
+                Err(Error::PrefixUnknown) if !is_first => return Err(Error::SrcSizeWrong),
+                &Err(error) => return Err(error),
+            };
+        }
+        Ok(out.written())
+    }
+
+    /// `frame` starts with `header`. Returns what follows it.
+    fn decode_frame<'s>(
+        &mut self,
+        header: &FrameHeader,
+        frame: &'s [u8],
+        out: &mut Output<'_>,
+        is_prefix: bool,
+    ) -> Result<(&'s [u8], End)> {
+        header.check_dictionary()?;
+        if is_prefix && header.window_log > self.options.limits.max_window_log {
+            return Err(Error::WindowTooLarge);
+        }
+        let too_large = |size: u64| usize::try_from(size).map_or(true, |it| it > out.room());
+        if !is_prefix && header.content_size.is_some_and(too_large) {
+            return Err(Error::DstSizeTooSmall);
+        }
+        self.blocks.start_frame();
+        let mut src = frame.get(header.len..).ok_or(Error::Internal)?;
+        let verifies = header.has_checksum && self.options.verify_checksum;
+        let mut hash = verifies.then(XxHash64::new);
+        let history_start = out.written();
+        loop {
+            let (block, rest) = src.split_first_chunk().ok_or(Error::SrcSizeWrong)?;
+            let block = BlockHeader::new(*block)?;
+            let (content, rest) =
+                (rest.split_at_checked(block.content_len())).ok_or(Error::SrcSizeWrong)?;
+            src = rest;
+            if block.block_type() == BlockType::Compressed && content.len() > header.block_len_max()
+            {
+                return Err(Error::SrcSizeWrong);
+            }
+            let written = out.written() - history_start;
+            let so_far = frame
+                .get(..frame.len() - rest.len())
+                .ok_or(Error::Internal)?;
+            let room = out.room();
+            let destination = Destination::new(out, header, written, room);
+            let len = match self
+                .blocks
+                .decode(block, so_far, content.len(), destination)
+            {
+                Err(Error::DstSizeTooSmall) if is_prefix => {
+                    let cut = (block, so_far, content.len());
+                    let len = self.decode_cut(header, cut, out, written)?;
+                    if out.room() == 0 {
+                        return Ok((src, End::Full));
+                    }
+                    len
+                }
+                result => result?,
+            };
+            if let Some(hash) = &mut hash {
+                hash.update(out.last_written(len));
+            }
+            header.check_content_size((out.written() - history_start) as u64, block.is_last())?;
+            if block.is_last() {
+                break;
+            }
+            if is_prefix && out.room() == 0 {
+                return Ok((src, End::Full));
+            }
+        }
+        if header.has_checksum {
+            let (&checksum, rest) = src.split_first_chunk().ok_or(Error::ChecksumWrong)?;
+            let is_wrong = |hash: XxHash64| u32::from_le_bytes(checksum) != hash.digest() as u32;
+            if hash.is_some_and(is_wrong) {
+                return Err(Error::ChecksumWrong);
+            }
+            src = rest;
+        }
+        Ok((src, End::Complete))
+    }
+
+    /// Decodes a block that does not fit in the room of `out` behind a copy of the window, and
+    /// appends as much as fits. Returns how many bytes that is.
+    fn decode_cut(
+        &mut self,
+        header: &FrameHeader,
+        (block, so_far, len): (BlockHeader, &[u8], usize),
+        out: &mut Output<'_>,
+        written: usize,
+    ) -> Result<usize> {
+        let content = so_far.get(so_far.len() - len..).ok_or(Error::Internal)?;
+        match block.block_type() {
+            BlockType::Raw => return Ok(out.append(content)),
+            BlockType::Rle => {
+                let room = out.room();
+                out.append_repeated(*content.first().ok_or(Error::Internal)?, block.size());
+                return Ok(room - out.room());
+            }
+            BlockType::Compressed => {}
+        }
+        let history = usize::try_from(header.window_size).map_or(written, |it| it.min(written));
+        let block_len_max = header.block_len_max();
+        let scratch_len = history + block_len_max + OVERSHOOT;
+        self.scratch.clear();
+        self.scratch.try_reserve_exact(scratch_len)?;
+        self.scratch.resize(scratch_len, 0);
+        let (window, _) = self.scratch.split_at_mut(history);
+        window.copy_from_slice(out.last_written(history));
+        let mut scratch = Output::resume(&mut self.scratch, history);
+        let destination = Destination::new(&mut scratch, header, history, block_len_max);
+        let len = self.blocks.decode(block, so_far, len, destination)?;
+        Ok(out.append(scratch.last_written(len)))
+    }
+}
