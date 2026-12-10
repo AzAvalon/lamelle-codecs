@@ -14,7 +14,7 @@ simd-var = $(subst -,_,$(shell echo $(1) | tr a-z A-Z))_SIMD
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-jxr bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -149,12 +149,15 @@ coverage:
 # The corpora of the benchmark and of `make parity` in CI: prefixes of the slide bucket of lamelle
 # (Cloudflare R2, read with the AWS CLI and the AWS_* variables), one per codec, one directory per
 # corpus: JPEG tiles under CORPUS_ROOT/jpeg (bench/corpus.tsv), zstd frames under CORPUS_ROOT/zstd
-# (bench/corpus-zstd.tsv), each file with its SHA-256.
+# (bench/corpus-zstd.tsv), JPEG XR files under CORPUS_ROOT/jxr (bench/corpus-jxr.tsv), each file
+# with its SHA-256.
 CORPUS_ROOT ?= s3://lamelle-ci-assets/codecs
 CORPUS_BUCKET ?= $(CORPUS_ROOT)/jpeg
 CORPUS_DIR ?= $(CURDIR)/target/corpus
 ZSTD_CORPUS_BUCKET ?= $(CORPUS_ROOT)/zstd
 ZSTD_CORPUS_DIR ?= $(CURDIR)/target/corpus-zstd
+JXR_CORPUS_BUCKET ?= $(CORPUS_ROOT)/jxr
+JXR_CORPUS_DIR ?= $(CURDIR)/target/corpus-jxr
 BENCH_OUT ?= $(CURDIR)/target/bench
 BENCH_WASM_OUT ?= $(CURDIR)/target/bench-wasm
 BENCH_ROUNDS ?= 7
@@ -165,18 +168,21 @@ BENCH_ZSTD_CORPORA ?= czi-zstd0 czi-zstd1 gray16-l01 gray16-l03 gray16-l03-check
 # one core: the second when there is one (the first takes the interrupts)
 BENCH_CPU ?= $(shell [ "$$(nproc)" -gt 1 ] && echo 1 || echo 0)
 
-## Downloads the corpora of both codecs to CORPUS_DIR and ZSTD_CORPUS_DIR, then checks them.
+## Downloads the corpora of every codec to CORPUS_DIR, ZSTD_CORPUS_DIR and JXR_CORPUS_DIR, then
+## checks them.
 pull-corpus:
-	mkdir -p $(CORPUS_DIR) $(ZSTD_CORPUS_DIR)
+	mkdir -p $(CORPUS_DIR) $(ZSTD_CORPUS_DIR) $(JXR_CORPUS_DIR)
 	aws s3 sync --only-show-errors --size-only $(CORPUS_BUCKET)/ $(CORPUS_DIR)/
 	aws s3 sync --only-show-errors --size-only $(ZSTD_CORPUS_BUCKET)/ $(ZSTD_CORPUS_DIR)/
+	aws s3 sync --only-show-errors --size-only $(JXR_CORPUS_BUCKET)/ $(JXR_CORPUS_DIR)/
 	$(MAKE) check-corpus
 
-## Every file of bench/corpus.tsv is in CORPUS_DIR, and every file of bench/corpus-zstd.tsv in
-## ZSTD_CORPUS_DIR, with its SHA-256.
+## Every file of bench/corpus.tsv is in CORPUS_DIR, of bench/corpus-zstd.tsv in ZSTD_CORPUS_DIR
+## and of bench/corpus-jxr.tsv in JXR_CORPUS_DIR, with its SHA-256.
 check-corpus:
 	cd $(CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
 	cd $(ZSTD_CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus-zstd.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
+	cd $(JXR_CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus-jxr.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
 
 ## The benchmark (bench/README.md), one run on core BENCH_CPU: every JPEG decoder on each corpus
 ## of BENCH_CORPORA, RGB into a buffer, pixels checked against libjpeg-turbo first; every zstd
@@ -188,6 +194,25 @@ bench:
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
 		$(foreach c,$(BENCH_ZSTD_CORPORA),--zstd-corpus $(c)=$(ZSTD_CORPUS_DIR)/$(c)) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
+
+# JPEG XR (bench/src/bin/bench-jxr.rs), the corpora of JXR_CORPUS_DIR. jxrlib, the C reference,
+# is an external decoder built from a jxrlib source tree (JXRLIB_DIR) by bench/jxrlib/build.sh;
+# without JXRLIB_DIR it is left out.
+JXR_CORPORA ?= zeiss-2056 zeiss-1024 zeiss-small zeiss-bgr48 syn-gray8 syn-gray16 syn-rgb24 syn-rgb48 syn-chroma
+JXR_BENCH_OUT ?= $(CURDIR)/target/bench-jxr
+JXR_BENCH_ROUNDS ?= 9
+JXRLIB_DIR ?=
+
+## The JPEG XR benchmark: lamelle-jxr, jxr, petunia-jpeg-xr, openreadout-jpegxr (and jxrlib with
+## JXRLIB_DIR) on each corpus of JXR_CORPORA, at full size, 1/4 and 1/16, on core BENCH_CPU;
+## pixels checked against jxr first. Results in JXR_BENCH_OUT.
+bench-jxr:
+	cargo build --release --locked -p lamelle-codecs-bench --bin bench-jxr
+	$(if $(JXRLIB_DIR),bench/jxrlib/build.sh $(JXRLIB_DIR) $(JXR_BENCH_OUT)/jxrlib)
+	taskset -c $(BENCH_CPU) target/release/bench-jxr run --rounds $(JXR_BENCH_ROUNDS) --reps $(BENCH_REPS) \
+		$(foreach c,$(JXR_CORPORA),--corpus $(c)=$(JXR_CORPUS_DIR)/$(c)) \
+		$(if $(JXRLIB_DIR),--external jxrlib=$(JXR_BENCH_OUT)/jxrlib/jxrlib-bench) \
+		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(JXR_BENCH_OUT)
 
 ## The same on WebAssembly (wasm32-wasip1) under Node.js 24 (tools/wasi-run.mjs): lamelle-jpeg with
 ## simd128, with simd128 and relaxed-simd, and without either, zune-jpeg and petunia-jpeg;

@@ -58,6 +58,9 @@ jobs:
           - { runner: ubuntu-26.04, family: x86-64, target: bench, out: target/bench, setup: make pull-corpus }
           # the CI image has no wasm32-wasip1 target
           - { runner: ubuntu-26.04, family: wasm, target: bench-wasm, out: target/bench-wasm, setup: rustup target add wasm32-wasip1 && make pull-corpus }
+          # JPEG XR (bench-jxr): its own corpora and table (cells.tsv, results.md), no site rows yet
+          - { runner: ubuntu-26.04-arm, family: jxr-arm64, target: bench-jxr, out: target/bench-jxr, setup: make pull-corpus, jxr: true }
+          - { runner: ubuntu-26.04, family: jxr-x86-64, target: bench-jxr, out: target/bench-jxr, setup: make pull-corpus, jxr: true }
     name: bench ${{ matrix.family }}
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
@@ -81,11 +84,14 @@ jobs:
       test-cmd: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
         make ${{ matrix.target }}
+        if [ -n "${{ matrix.jxr }}" ]; then cat ${{ matrix.out }}/results.md >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
         python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s") or r.get("mb_per_s"), "|", r.get("x_vs_libjpeg_turbo") or r.get("x_vs_libzstd"), "|", r.get("pixels") or r.get("bytes"), "|") for r in json.load(open(sys.argv[1]))["rows"]]' ${{ matrix.out }}/summary.json >> "$GITHUB_STEP_SUMMARY"
       post-test-cmd: "true"
       extra-upload: |
         ${{ matrix.out }}/summary.json
         ${{ matrix.out }}/results.jsonl
+        ${{ matrix.out }}/cells.tsv
+        ${{ matrix.out }}/results.md
       github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
     secrets:
       github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
