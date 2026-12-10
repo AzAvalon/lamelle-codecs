@@ -23,9 +23,27 @@ fn undifference_with(differences: &[u16], row: &mut [u16], predict: impl Fn(i32,
 
 fn undifference(predictor: u8, differences: &[u16], row: &mut [u16]) {
     match predictor {
-        1 => undifference_with(differences, row, |a, _, _| a),
-        2 => undifference_with(differences, row, |_, b, _| b),
-        3 => undifference_with(differences, row, |_, _, c| c),
+        // The sample to the left (above in the first column): a running sum.
+        1 => {
+            let mut left = row.first().copied().unwrap_or_default();
+            for (sample, &difference) in row.iter_mut().zip(differences) {
+                left = left.wrapping_add(difference);
+                *sample = left;
+            }
+        }
+        // The sample above, or the one above left (above in the first column): no sample of
+        // the row depends on another, so the compiler vectorizes these.
+        2 | 3 => {
+            let len = row.len().min(differences.len());
+            let row = row.get_mut(..len).unwrap_or_default();
+            if predictor == 3 && len > 1 {
+                // each sample gets the one to its left; the first keeps its own
+                row.copy_within(..len - 1, 1);
+            }
+            for (sample, &difference) in row.iter_mut().zip(differences) {
+                *sample = sample.wrapping_add(difference);
+            }
+        }
         4 => undifference_with(differences, row, |a, b, c| a + b - c),
         5 => undifference_with(differences, row, |a, b, c| a + ((b - c) >> 1)),
         6 => undifference_with(differences, row, |a, b, c| b + ((a - c) >> 1)),
