@@ -45,8 +45,12 @@ ISAS ?= $(if $(filter x86_64,$(shell uname -m)),scalar sse2,scalar)
 test-isa:
 	for isa in $(ISAS); do LAMELLE_JPEG_SIMD=$$isa cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast; done
 
-## The tests compiled to WebAssembly (wasm32-wasip1), with and without SIMD, run by Node.js.
+## Node.js 24 or newer runs the WebAssembly targets (the only runtime measured and tested).
+NODE_CHECK = node -e 'if (+process.versions.node.split(".")[0] < 24) { console.error("Node.js 24 or newer is needed, found " + process.version); process.exit(1) }'
+
+## The tests compiled to WebAssembly (wasm32-wasip1), with and without SIMD, run by Node.js 24.
 test-wasm:
+	$(NODE_CHECK)
 	for simd in +simd128 -simd128; do \
 		CARGO_TARGET_WASM32_WASIP1_RUNNER="node $(CURDIR)/tools/wasi-run.mjs" RUSTFLAGS="-C target-feature=$$simd" \
 			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1; \
@@ -151,13 +155,14 @@ bench:
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
 
-## The same on WebAssembly (wasm32-wasip1) under Node.js (tools/wasi-run.mjs): lamelle-jpeg with
+## The same on WebAssembly (wasm32-wasip1) under Node.js 24 (tools/wasi-run.mjs): lamelle-jpeg with
 ## and without simd128, zune-jpeg and petunia-jpeg, as external decoders of the native harness
 ## (pixels checked against libjpeg-turbo's hashes), scenario "rgb wasm32". Results in
 ## BENCH_WASM_OUT.
 WASM_BENCH = target/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 WASM_BENCH_SCALAR = target/wasm-scalar/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 bench-wasm:
+	$(NODE_CHECK)
 	cargo build --release --locked -p lamelle-codecs-bench
 	RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1
 	RUSTFLAGS="-C target-feature=-simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-scalar

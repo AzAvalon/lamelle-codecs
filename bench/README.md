@@ -32,7 +32,7 @@ An external's id is `<lib>` or `<lib>@<variant>` (the row's `lib` and `variant`)
 ## WebAssembly
 
 `make bench-wasm` builds the bench binary for wasm32-wasip1 twice (with and without simd128) and
-runs it under Node.js (`tools/wasi-run.mjs`, no other runtime) as external decoders of the
+runs it under Node.js 24 or newer (`tools/wasi-run.mjs`, no other runtime or older Node) as external decoders of the
 native harness: `lamelle-jpeg` (variant `simd`, then `scalar` for the build without simd128),
 `zune-jpeg` and `petunia-jpeg`, on the same corpora, pixels checked against libjpeg-turbo's
 hashes. Its rows have the scenario `rgb wasm32` (a section of its own on the site), results in
@@ -89,7 +89,7 @@ them). The 8-bit corpora come from slides of that bucket only; the `dicom-*` cor
 |---|---|
 | `make pull-corpus` | downloads the corpora to `CORPUS_DIR` (default `target/corpus`) and checks them |
 | `make bench` | the run, on core `BENCH_CPU`, results in `BENCH_OUT` (default `target/bench`) |
-| `make bench-wasm` | the WebAssembly run under Node.js, results in `BENCH_WASM_OUT` |
+| `make bench-wasm` | the WebAssembly run under Node.js 24, results in `BENCH_WASM_OUT` |
 | `make bench-site` | the site of `BENCH_OUT` alone, in `target/site` |
 | `make bench-preview` | serves `target/site` on `PORT` (default 18767) |
 | `make parity` | the pixel tests, also on the directories of `LAMELLE_JPEG_CORPUS` |
