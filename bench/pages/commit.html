@@ -130,7 +130,7 @@
         } else {
           const fast = ok(at.get(key(series(C.ours), r.slide, r.scenario, r.threads, r.pass)));
           const x = fast ? r[speed] / fast[speed] : null;
-          if (x) s3[s.id].push(x);
+          if (x) (s3[s.id] ??= []).push(x);
         }
       }
       // the scalar code against the vector kernels is a cost, not a contest: no better/worse colour
