@@ -7,9 +7,10 @@ build without the libraries they are compared with. It holds:
 - the pixel tests against libjpeg-turbo (`tests/parity.rs`, `make parity`);
 - the list of tile corpora (`corpus.tsv`);
 - the benchmark site and what builds it (`pages/` and `ci/`, copied from lamelle's).
-- the reference run of [BENCH.md](../BENCH.md) (`results/98bdc3f/cells.tsv`), from dedicated
-  machines. It is kept apart from the GitHub runners' results: the site never shows it, and the
-  two are never compared.
+- the reference runs of [BENCH.md](../BENCH.md) (`results/98bdc3f/cells.tsv`, and
+  `results/9410993-wide/cells.tsv` for more than 8 bits), from dedicated machines. They are kept
+  apart from the GitHub runners' results: the site never shows them, and the two are never
+  compared.
 
 ## The decoders
 
@@ -65,7 +66,9 @@ Results go to `--out`: `summary.json` (the rows the site reads, in lamelle's row
 
 `corpus.tsv` lists every file with its SHA-256, its size and the slide it was taken from. The
 files are in lamelle's slide bucket under `codecs/jpeg/` (`make pull-corpus` downloads and checks
-them), and come from slides of that bucket only:
+them). The 8-bit corpora come from slides of that bucket only; the `dicom-*` corpora, for
+`lamelle-codecs-bench wide`, are the JPEG streams (frame 1) of four DICOM test files of
+[pydicom/pylibjpeg-data](https://github.com/pydicom/pylibjpeg-data) (MIT):
 
 | Corpus | Tiles | From |
 |---|---|---|
@@ -76,6 +79,9 @@ them), and come from slides of that bucket only:
 | `rgb` | 400 | the svs and philips tiles with an Adobe marker of transform 0 (RGB-coded) |
 | `gray` | 100 | the philips tiles, `jpegtran -grayscale` (lossless) |
 | `progressive` | 100 | the philips tiles, `jpegtran -progressive` (lossless) |
+| `dicom-dct12` | 1 | JPEGExtended_1s_1f_u_16_12: 12-bit DCT, gray, 256 x 1024 |
+| `dicom-ll12` | 1 | JPEGLossless_1s_1f_u_16_12: lossless 12-bit, gray, 1024 x 1024 |
+| `dicom-ll16` | 2 | JPEGLosslessP14SV1_1s_1f_u_16_16 (800 x 535) and 532_JPEGLossless_VOI (2021 x 2021): lossless 16-bit, gray |
 
 ## `make` targets
 

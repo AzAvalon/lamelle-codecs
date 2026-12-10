@@ -1,4 +1,4 @@
-# file	sha256	size	source (a slide of s3://lamelle-ci-assets)
+# file	sha256	size	source (a slide of s3://lamelle-ci-assets, or a DICOM test file)
 bif/bif_000219.jpg	7715f9b7d9f02357d0209675237e599c516036c239007c18b5e619cc2b97c807	230766	fmt/bif0.bif level 2 tile
 bif/bif_000321.jpg	d341c0418fc5ac0947d1e59de598edf13b6cd2fbcdd54e6bfca26ab591cea8d5	355897	fmt/bif0.bif level 2 tile
 bif/bif_001123.jpg	263082cac842541fa7311d2ae5951f565d466f67632da3c7377c63142bf162a1	292216	fmt/bif0.bif level 2 tile
@@ -40,6 +40,10 @@ bif/bif_007069.jpg	5b44c64b2b4eaebe7423c190aa6b5d5a7be0221289fb16055f87e01f0256e
 bif/bif_007076.jpg	33ccb3bf7a294b893ec4c822a38c330ae175dfe4b0e9fdeb6193b5d58a2c4281	293854	fmt/bif0.bif level 2 tile
 bif/bif_007373.jpg	ac72cddacab4349a1232adf780993f708ab7f91769fbf280cc926eb5cdd920af	291228	fmt/bif0.bif level 2 tile
 bif/bif_007481.jpg	14c2fa10e9d1f1ddcd81d741b790347144600b4b786f0a6a2c6b6d038a3d7f97	290879	fmt/bif0.bif level 2 tile
+dicom-dct12/JPEGExtended_1s_1f_u_16_12.jpg	67e0b20e1ce4c4a1dcbc4cfa1a8e1eced3eb36c27fb79f5142685969b82cdfdc	6829	pylibjpeg-data ljdata/ds/JPEGExtended (MIT), DICOM frame 1 JPEG stream
+dicom-ll12/JPEGLossless_1s_1f_u_16_12.jpg	85d3fc5d4310afab9594d511ebfccffe5a3b75fa3ab9b1f96630e7c4b8026b3f	718923	pylibjpeg-data ljdata/ds/JPEGLossless (MIT), DICOM frame 1 JPEG stream
+dicom-ll16/532_JPEGLossless_VOI.jpg	18b0dc08ba8cd77c8258eb038bb2ed27410e492977ff519bc8192029a8140284	4083257	pylibjpeg-data ljdata/ds/JPEGLosslessSV1 (MIT), DICOM frame 1 JPEG stream
+dicom-ll16/JPEGLosslessP14SV1_1s_1f_u_16_16.jpg	5324d358f571704a01460ba0a7079e2d611971fb3e6287187dd404d8a402abdd	678793	pylibjpeg-data ljdata/ds/JPEGLosslessSV1 (MIT), DICOM frame 1 JPEG stream
 gray/philips_000733-gray.jpg	4d8b526a1c6d3fa21d7cc828bbfa04c9edc748daa827cd568699a6403d550d38	3404	philips-tiff/Philips-2.tiff level 0 tile, jpegtran -grayscale (lossless)
 gray/philips_000766-gray.jpg	c5b7ba55e8a883be2d3cbf2cd14a55a8d12c6495e913945455db0420b81f68a0	25563	philips-tiff/Philips-2.tiff level 0 tile, jpegtran -grayscale (lossless)
 gray/philips_000956-gray.jpg	f8a62a2cf3afc9a3fe8bca34876365c4c6dcb205052d4e248acd30c818a83590	24868	philips-tiff/Philips-2.tiff level 0 tile, jpegtran -grayscale (lossless)

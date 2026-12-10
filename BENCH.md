@@ -81,3 +81,49 @@ libjpeg-turbo does not run here, so there is no ratio.
 | rgb | 383 | 128 | 238 | 322 |
 | gray | 839 | 339 | 562 | 782 |
 | progressive | 334 | 112 | 128 | 219 |
+
+## More than 8 bits
+
+12-bit DCT and lossless images of 12 and 16 bits, measured at commit 9410993 on the same AWS
+machines (`lamelle-codecs-bench wide`, bench/README.md). The only other decoder of these is
+libjpeg-turbo: `tj3Decompress12` and `tj3Decompress16` through the turbojpeg crate (libjpeg-turbo
+3.1.0), and libjpeg-turbo 3.2.1 built as a C library (CMake Release) and called from a small C
+program. Same method as above: one pinned core, 7 rounds of 5 passes, the median. RGB samples
+for three-component images, gray for one component. The samples are the same as libjpeg-turbo's
+on every corpus. Raw data:
+[bench/results/9410993-wide/cells.tsv](bench/results/9410993-wide/cells.tsv).
+
+Corpora: `dct12` (4:2:0), `dct12-444`, `lossless12` and `lossless16` (RGB) are 100 synthetic
+images of 256 x 256 each, made with libjpeg-turbo's cjpeg as `tools/make-wide.sh` makes the test
+files. `real-dct12`, `real-ll12` and `real-ll16` are gray DICOM images: the pydicom test files
+of the `dicom-*` corpora (bench/README.md), and with them images of the NEMA DICOM WG04 test set
+(RG2_JPLY, MG1_JPLL, RG2_JPLL, RG1_JPLL), whose terms are not stated, so they are not shared.
+
+Megapixels per second; in brackets, the speed against libjpeg-turbo through the crate.
+
+### x86-64 (AMD EPYC 7R13), more than 8 bits
+
+| Corpus | lamelle-jpeg | lamelle-jpeg, scalar | libjpeg-turbo (crate) | libjpeg-turbo (C) |
+|---|---:|---:|---:|---:|
+| dct12 | 283 (x2.15) | 209 (x1.58) | 132 (x1.00) | 122 (x0.92) |
+| dct12-444 | 259 (x2.34) | 138 (x1.24) | 111 (x1.00) | 102 (x0.92) |
+| lossless12 | 93 (x1.41) | 96 (x1.45) | 66 (x1.00) | 68 (x1.03) |
+| lossless16 | 78 (x1.23) | 83 (x1.30) | 64 (x1.00) | 65 (x1.02) |
+| real-dct12 | 1399 (x3.05) | 609 (x1.33) | 459 (x1.00) | 446 (x0.97) |
+| real-ll12 | 263 (x1.60) | 269 (x1.64) | 164 (x1.00) | 166 (x1.01) |
+| real-ll16 | 242 (x1.76) | 241 (x1.76) | 137 (x1.00) | 139 (x1.01) |
+
+### arm64 (Graviton3), more than 8 bits
+
+| Corpus | lamelle-jpeg | lamelle-jpeg, scalar | libjpeg-turbo (crate) | libjpeg-turbo (C) |
+|---|---:|---:|---:|---:|
+| dct12 | 207 (x1.80) | 105 (x0.91) | 115 (x1.00) | 111 (x0.97) |
+| dct12-444 | 173 (x1.81) | 72 (x0.76) | 95 (x1.00) | 93 (x0.98) |
+| lossless12 | 70 (x1.26) | 71 (x1.29) | 55 (x1.00) | 56 (x1.02) |
+| lossless16 | 63 (x1.17) | 64 (x1.19) | 54 (x1.00) | 55 (x1.02) |
+| real-dct12 | 899 (x2.21) | 335 (x0.82) | 407 (x1.00) | 409 (x1.00) |
+| real-ll12 | 228 (x1.71) | 227 (x1.71) | 133 (x1.00) | 137 (x1.03) |
+| real-ll16 | 202 (x1.72) | 201 (x1.72) | 117 (x1.00) | 117 (x1.00) |
+
+Lossless 8-bit (100 synthetic images, RGB), Mpx/s: on x86-64 lamelle-jpeg 102, libjpeg-turbo 69
+(crate) and 70 (C), Bun 70; on arm64 lamelle-jpeg 77, libjpeg-turbo 58 (crate and C), Bun 78.
