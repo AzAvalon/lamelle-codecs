@@ -4,7 +4,7 @@ version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Speed and pixel parity of lamelle-jpeg against libjpeg-turbo, zune-jpeg and petunia-jpeg"
+description = "Speed and parity of lamelle-jpeg against libjpeg-turbo, zune-jpeg and petunia-jpeg, and of lamelle-zstd against libzstd, ruzstd and petunia-zstd"
 # The comparison libraries (libjpeg-turbo in C among them) are dependencies of this crate only,
 # never of the decoders.
 publish = false
@@ -19,8 +19,14 @@ zune-core = { version = "0.5", default-features = false, features = ["std"] }
 zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86", "neon"] }
 # petunia's pure-Rust decoder (MPL-2.0, a dependency of this unpublished crate only: deny.toml)
 petunia-jpeg = { version = "0.1" }
+lamelle-zstd = { path = "../crates/lamelle-zstd" }
+# the pure-Rust zstd decoders, at their latest release (petunia-zstd: MPL-2.0, as petunia-jpeg)
+ruzstd = { version = "0.9.1" }
+petunia-zstd = { version = "0.1.2" }
 
 # libjpeg-turbo, built from source as lamelle builds it (cmake, nasm): the reference. Not on
 # WebAssembly, where the bench binary only answers the native harness (`external`).
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 turbojpeg = { version = "1", default-features = false, features = ["cmake", "require-simd"] }
+# libzstd (C, built from source by zstd-sys): the reference of the zstd bytes
+zstd = { version = "0.14.5", default-features = false }

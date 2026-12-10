@@ -73,8 +73,12 @@ name = "lamelle-codecs-bench"
 version = "0.0.0"
 dependencies = [
  "lamelle-jpeg",
+ "lamelle-zstd",
  "petunia-jpeg",
+ "petunia-zstd",
+ "ruzstd",
  "turbojpeg",
+ "zstd",
  "zune-core",
  "zune-jpeg",
 ]
@@ -101,6 +105,12 @@ name = "petunia-jpeg"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9a6978e331689816a1df1a89e64404f8d908316bba69e1a2532a91f98020297"
+
+[[package]]
+name = "petunia-zstd"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e95b2723d416888cafc9a633fc4f3d0d32528642c14b5fe7f22ce8a938941de"
 
 [[package]]
 name = "pkg-config"
@@ -131,6 +141,15 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "shlex"
@@ -191,6 +210,12 @@ dependencies = [
  "cmake",
  "libc",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "unicode-ident"

@@ -1,4 +1,4 @@
-//! The decoders compared, and the tiles they decode: shared by the benchmark (`main.rs`) and the
+//! The decoders compared, and the tiles and frames they decode: shared by the benchmark (`main.rs`) and the
 //! parity tests (`tests/`).
 
 pub mod corpus;
@@ -7,3 +7,4 @@ pub mod decoders;
 pub mod reference;
 #[cfg(not(target_family = "wasm"))]
 pub mod wide;
+pub mod zstd;

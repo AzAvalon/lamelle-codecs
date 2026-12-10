@@ -1,15 +1,16 @@
 name: Benchmark
 
-# lamelle-codecs-bench (bench/README.md): every decoder on the tile corpora, RGB into a buffer on
-# one core, each decoder's pixels checked against libjpeg-turbo's before it is timed (a
-# difference of lamelle-jpeg fails the job). Copied from lamelle's bench.yml (compare mode and its
-# site), on two runners:
+# lamelle-codecs-bench (bench/README.md): every JPEG decoder on the tile corpora, RGB into a buffer
+# on one core, each decoder's pixels checked against libjpeg-turbo's before it is timed; every zstd
+# decoder on the zstd corpora, each decoder's bytes checked against libzstd's (a difference of
+# lamelle-jpeg or lamelle-zstd fails the job). Copied from lamelle's bench.yml (compare mode and
+# its site), on two runners:
 #
 #   arm64   GitHub's 4-vCPU Arm runner (ubuntu-26.04-arm), the reference, as in lamelle;
 #   x86-64  GitHub's x86-64 runner (ubuntu-26.04): the AVX2 kernels;
 #   wasm    the same x86-64 runner, the decoders built for wasm32-wasip1 (simd128, simd128 with
 #           relaxed-simd, neither) and run by the CI image's Node.js 24 (`make bench-wasm`),
-#           scenario "rgb wasm32".
+#           scenarios "rgb wasm32" and "zstd wasm32".
 #
 # Runs: every push to develop, every published release, a pull request carrying the label
 # `bench`, and by hand. Runs compare with each other only within one job: GitHub's runners are
@@ -18,8 +19,8 @@ name: Benchmark
 # runners' summaries of a develop push or a release into one run and adds it to the runs it
 # fetches from the live site (every release kept, the last 100 runs of develop).
 #
-# Corpora: the prefix codecs/jpeg/ of lamelle's slide bucket (R2), as lamelle's workflows read
-# it: variables R2_BUCKET and R2_ENDPOINT, secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. A
+# Corpora: the prefixes codecs/jpeg/ and codecs/zstd/ of lamelle's slide bucket (R2), as
+# lamelle's workflows read it: variables R2_BUCKET and R2_ENDPOINT, secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. A
 # fork's pull request gets no secrets: the label does not run it.
 
 on:
@@ -69,7 +70,7 @@ jobs:
       cache-key: bench
       skip-save-cache-github: true
       env: |
-        CORPUS_BUCKET=s3://${{ vars.R2_BUCKET }}/codecs/jpeg
+        CORPUS_ROOT=s3://${{ vars.R2_BUCKET }}/codecs
         AWS_REGION=auto
         AWS_DEFAULT_REGION=auto
         AWS_ENDPOINT_URL=${{ vars.R2_ENDPOINT }}
@@ -80,7 +81,7 @@ jobs:
       test-cmd: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
         make ${{ matrix.target }}
-        python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s"), "|", r.get("x_vs_libjpeg_turbo"), "|", r.get("pixels"), "|") for r in json.load(open(sys.argv[1]))["rows"]]' ${{ matrix.out }}/summary.json >> "$GITHUB_STEP_SUMMARY"
+        python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s") or r.get("mb_per_s"), "|", r.get("x_vs_libjpeg_turbo") or r.get("x_vs_libzstd"), "|", r.get("pixels") or r.get("bytes"), "|") for r in json.load(open(sys.argv[1]))["rows"]]' ${{ matrix.out }}/summary.json >> "$GITHUB_STEP_SUMMARY"
       post-test-cmd: "true"
       extra-upload: |
         ${{ matrix.out }}/summary.json

@@ -20,9 +20,13 @@ allow = [
     "Unicode-3.0",
 ]
 
-# MPL-2.0 (file-level copyleft): petunia-jpeg is a dependency of the unpublished benchmark only
-# (bench/), never of a decoder, and none of its code is copied into this repository.
-exceptions = [{ name = "petunia-jpeg", allow = ["MPL-2.0"] }]
+# MPL-2.0 (file-level copyleft): petunia-jpeg and petunia-zstd are dependencies of the unpublished
+# benchmark only (bench/), never of a decoder, and none of their code is copied into this
+# repository.
+exceptions = [
+    { name = "petunia-jpeg", allow = ["MPL-2.0"] },
+    { name = "petunia-zstd", allow = ["MPL-2.0"] },
+]
 
 [licenses.private]
 # the workspace crates that are not published (the benchmark, the fuzz targets)
