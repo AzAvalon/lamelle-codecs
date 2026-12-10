@@ -3,8 +3,9 @@
 
 mod common;
 
-use common::{decode_with, restart_segments, synthetic_dir, synthetic_files};
+use common::{decode_with, fnv1a64, restart_segments, synthetic_dir, synthetic_files};
 use lamelle_jpeg::{DecodeOptions, Decoder, Error, Limits, PixelFormat};
+use std::path::PathBuf;
 
 fn read(name: &str) -> Vec<u8> {
     std::fs::read(synthetic_dir().join(name)).unwrap()
@@ -82,10 +83,13 @@ fn codes_that_no_table_has_are_an_error() {
         "odd-gray.jpg",
     ] {
         let mut data = read(name);
-        let start = first_scan_data(&data);
-        // all ones: no Huffman table has a code of 16 ones
+        // all ones: no Huffman table has a code of 16 ones. 300 bytes before the end, where
+        // libjpeg-turbo warns of it in a sequential scan too (fewer than 512 bytes a block of
+        // the MCU left: decode_mcu_slow()).
+        let at = data.len() - 2 - 300;
+        assert!(at > first_scan_data(&data), "{name}");
         let ones = [0xFF, 0x00].repeat(16);
-        data.splice(start + 4..start + 4 + ones.len(), ones);
+        data.splice(at..at + ones.len(), ones);
         assert_eq!(
             decode_with(&mut decoder, &data, &strict()),
             Err(Error::CorruptData),
@@ -153,4 +157,39 @@ fn a_large_frame_with_little_data_is_refused_before_allocating() {
         decoder.decode_into(&data, &options.with_max_frame(512, 512), &mut out, 8000),
         Err(Error::FrameTooLarge)
     );
+}
+
+/// libjpeg-turbo reads an MCU of a sequential Huffman scan with decode_mcu_fast() when the scan
+/// has no restarts and at least 512 bytes a block of the MCU are left in the file: a code that
+/// no table has is a zero there, with no warning. Strict decoding accepts it as well. In this
+/// fuzz input (12-bit, 4:1:1, 67 x 45, 4.8 KB of data) such codes come early in the scan.
+#[test]
+fn codes_that_no_table_has_where_libjpeg_turbo_does_not_warn_decode() {
+    let path = "fuzz/regressions/differential/ljt-fast-path-bad-code-12-bit-48980587";
+    let file = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap();
+    // the mode byte of the differential target, then the stream
+    let mut data = file[1..].to_vec();
+    let mut decoder = Decoder::new();
+    let header = decoder.read_header(&data).unwrap();
+    assert_eq!((header.precision, header.sampling[0]), (12, (4, 1)));
+    // the samples of libjpeg-turbo 3.1.0 (tj3Decompress12), as FNV-1a 64 of u16 LE
+    for (format, golden) in [
+        (PixelFormat::Rgb, 0x0db4_e85a_dcbb_5cbc_u64),
+        (PixelFormat::Gray, 0x950f_a9e4_6474_dc8f),
+    ] {
+        let row = header.width as usize * format.bytes_per_pixel();
+        let mut out = vec![0u16; row * header.height as usize];
+        let options = DecodeOptions::new(format);
+        decoder
+            .decode_into_u16(&data, &options, &mut out, row)
+            .unwrap();
+        let bytes: Vec<u8> = out.iter().flat_map(|it| it.to_le_bytes()).collect();
+        assert_eq!(fnv1a64(&bytes), golden, "{format:?}");
+    }
+    // the same stream at 8 bits (libjpeg-turbo decodes it with no warning too): the same rule
+    let frame = data.windows(2).position(|it| it == [0xFF, 0xC1]).unwrap();
+    data[frame + 4] = 8;
+    let strict = decode_with(&mut decoder, &data, &strict());
+    assert!(strict.is_ok(), "{strict:?}");
+    assert_eq!(strict, decode_with(&mut decoder, &data, &lenient()));
 }

@@ -306,7 +306,15 @@ pub(crate) struct Sequential<'i, 'a> {
     predictions: [i16; MAX_COMPONENTS],
     window: &'i mut Window<'i, 'a>,
     bits: Bits,
+    /// Whether the MCUs from here on are decoded by libjpeg-turbo's decode_mcu_slow(), which
+    /// alone warns of a code that its table lacks: all of them if the scan has restarts, else
+    /// those that start with fewer than 512 bytes a block of the MCU left in the file
+    /// ([`Window::watch_slow_mcus`]). A lacking code elsewhere is not corrupt data.
+    all_slow: bool,
 }
+
+/// jdhuff.c, BUFSIZE: decode_mcu_fast() wants this many bytes a block of the MCU left.
+const FAST_BYTES_A_BLOCK: usize = 512;
 
 impl<'i, 'a> Sequential<'i, 'a> {
     /// `slots` are the same for all batches, which have at most `batch_len` blocks.
@@ -315,6 +323,7 @@ impl<'i, 'a> Sequential<'i, 'a> {
         tables: [&'i DcAndAc; MAX_COMPONENTS],
         slots: &[Slot],
         batch_len: usize,
+        has_restarts: bool,
     ) -> Self {
         let mut plan = Plan {
             tables: [tables[0]; BATCH_ROOM],
@@ -327,11 +336,15 @@ impl<'i, 'a> Sequential<'i, 'a> {
             *wrapped_mut(&mut plan.block, nth) = slot.index(mcu) as u8;
             *wrapped_mut(&mut plan.component, nth) = slot.component as u8;
         }
+        if !has_restarts {
+            window.watch_slow_mcus(FAST_BYTES_A_BLOCK * slots.len());
+        }
         Self {
             plan,
             predictions: [0; MAX_COMPONENTS],
             bits: window.bits_from(0),
             window,
+            all_slow: has_restarts,
         }
     }
 }
@@ -347,10 +360,18 @@ impl EntropyDecoder for Sequential<'_, '_> {
             k: 0,
             table: &wrapped(&plan.tables, start)[0],
         };
+        // The first block of the batch whose MCU is a slow one.
+        let mut slow_from = if self.all_slow { start } else { usize::MAX };
         'refill: while cursor.nth < end {
             if window.is_running_low(bits) {
                 cold_path();
                 let starts_mcu = || cursor.k == 0 && cursor.nth.is_multiple_of(slots.len());
+                if window.reaches_slow_mcus(bits) {
+                    // The MCU under way may have started before the place: not counted.
+                    let mcu = cursor.nth - cursor.nth % slots.len();
+                    slow_from = if starts_mcu() { mcu } else { mcu + slots.len() };
+                    self.all_slow = true;
+                }
                 if !window.has_data(bits) && starts_mcu() {
                     break;
                 }
@@ -372,7 +393,7 @@ impl EntropyDecoder for Sequential<'_, '_> {
             }
             cold_path();
             let step = cursor.table.slow(bits.peek(), cursor.k);
-            window.is_corrupt |= step.is_no_code();
+            window.is_corrupt |= step.is_no_code() && cursor.nth >= slow_from;
             cursor.advance(&step, plan, blocks, &mut bits);
             // A no-op that lets the compiler drop a mask from each step.
             cursor.k %= 64;

@@ -21,6 +21,11 @@ pub(crate) struct Window<'i, 'a> {
     /// Whether a code matched no code of its table, or a restart marker was not the one
     /// expected: what libjpeg warns of, and strict decoding refuses.
     pub(crate) is_corrupt: bool,
+    /// See [`Self::watch_slow_mcus`]; 0 when not watched.
+    slow_left: usize,
+    /// The first position from which fewer than `slow_left` bytes of the file are left; past the
+    /// end when not known yet.
+    slow_from: usize,
 }
 
 /// The read state, separate from [`Window`] so that loops keep it in registers.
@@ -40,7 +45,31 @@ impl<'i, 'a> Window<'i, 'a> {
             limit: 0,
             low_mark: 0,
             is_corrupt: false,
+            slow_left: 0,
+            slow_from: usize::MAX,
         }
+    }
+
+    /// Finds where fewer than `left` bytes of the file are left after the data that is read. An
+    /// MCU of a sequential Huffman scan is decoded by libjpeg-turbo's decode_mcu_slow() (which
+    /// warns of a code that its table lacks) when fewer than 512 bytes a block of the MCU are
+    /// left at its start, and by decode_mcu_fast() (which takes such a code for a zero, and does
+    /// not warn) otherwise. With [`Self::is_running_low`], [`Self::reaches_slow_mcus`] tells
+    /// where that place is passed.
+    pub(crate) fn watch_slow_mcus(&mut self, left: usize) {
+        self.slow_left = left;
+    }
+
+    /// Whether `bits` is past the place of [`Self::watch_slow_mcus`], the first time. Each MCU
+    /// that starts after it is a slow one; from there on, every position is.
+    #[cold]
+    pub(crate) fn reaches_slow_mcus(&mut self, bits: Bits) -> bool {
+        if bits.position < self.slow_from {
+            return false;
+        }
+        (self.slow_left, self.slow_from) = (0, usize::MAX);
+        self.low_mark = self.end.saturating_sub(64);
+        true
     }
 
     /// Drops what is before `position` and reads more. Returns where the bit at `position` is now.
@@ -62,6 +91,15 @@ impl<'i, 'a> Window<'i, 'a> {
         }
         self.end = 8 * end;
         self.low_mark = self.end.saturating_sub(64);
+        if self.slow_left > 0 {
+            // Bytes of the window, from its end, that start fewer than `slow_left` bytes before
+            // the end of the file.
+            let tail = self.input.data_bytes_within(self.slow_left, end);
+            if tail > 0 {
+                self.slow_from = 8 * (end - tail);
+                self.low_mark = self.low_mark.min(self.slow_from);
+            }
+        }
         self.limit = match self.input.pending_marker() {
             // Above `end + 8`, which is where later slides move positions back to.
             Some(_) => self.end + 16,

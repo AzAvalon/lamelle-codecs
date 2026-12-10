@@ -7,6 +7,8 @@ pub(crate) struct Input<'a> {
     at: usize,
     /// The marker that ended the entropy-coded data, until it is taken.
     marker: Option<u8>,
+    /// Where the last byte of entropy-coded data that [`Self::read_data`] gave ends.
+    data_end: usize,
 }
 
 impl<'a> Input<'a> {
@@ -15,6 +17,7 @@ impl<'a> Input<'a> {
             bytes,
             at: 0,
             marker: None,
+            data_end: 0,
         }
     }
 
@@ -79,13 +82,35 @@ impl<'a> Input<'a> {
                 plain += 8;
             }
             (self.at, len) = (self.at + plain, len + plain);
+            self.data_end = self.at;
             let Some(next) = out.get_mut(len) else { break };
             match self.data_byte() {
-                Ok(byte) => (*next, len) = (byte, len + 1),
+                Ok(byte) => (*next, len, self.data_end) = (byte, len + 1, self.at),
                 Err(marker) => self.marker = Some(marker),
             }
         }
         len
+    }
+
+    /// Of the last `most` bytes that [`Self::read_data`] gave, unstuffed, how many start fewer
+    /// than `left` bytes before the end of the file. Walks back over the file: a 0xFF of data is
+    /// 0xFF bytes and a zero.
+    pub(crate) fn data_bytes_within(&self, left: usize, most: usize) -> usize {
+        let first = self.bytes.len().saturating_sub(left);
+        let (mut at, mut count) = (self.data_end.min(self.bytes.len()), 0);
+        while count < most && at > first {
+            at -= 1;
+            if at > 0 && self.bytes.get(at) == Some(&0) && self.bytes.get(at - 1) == Some(&0xFF) {
+                while at > 0 && self.bytes.get(at - 1) == Some(&0xFF) {
+                    at -= 1;
+                }
+            }
+            if at <= first {
+                break;
+            }
+            count += 1;
+        }
+        count
     }
 
     pub(crate) fn len_left(&self) -> usize {
