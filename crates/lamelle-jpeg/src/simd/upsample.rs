@@ -17,6 +17,55 @@ fn halves<S: Simd<L>, const L: usize>(s: S, bytes: S::V) -> [S::V; 2] {
     [s.zip_low8(bytes, s.zero()), s.zip_high8(bytes, s.zero())]
 }
 
+// No closures here: a closure does not get the instruction set of the `target_feature` function
+// that calls it, so its intrinsics would stay calls.
+
+/// `(3 * this + neighbour + bias) >> SHIFT`, both halves, packed to bytes.
+#[inline(always)]
+fn side<S: Simd<L>, const L: usize, const SHIFT: i32>(
+    s: S,
+    [this_low, this_high]: [S::V; 2],
+    [low, high]: [S::V; 2],
+    bias: i16,
+) -> S::V {
+    let bias = s.splat_i16(bias);
+    let low = s.shr16::<SHIFT>(s.add16(s.add16(thrice(s, this_low), low), bias));
+    let high = s.shr16::<SHIFT>(s.add16(s.add16(thrice(s, this_high), high), bias));
+    s.pack16(low, high)
+}
+
+/// The 16-bit halves of 16 bytes per part of `row`, from `at + offset`.
+#[inline(always)]
+fn load_halves<S: Simd<L>, const L: usize>(
+    s: S,
+    row: &[u8],
+    at: [usize; L],
+    offset: usize,
+) -> Option<[S::V; 2]> {
+    let mut starts = at;
+    for start in &mut starts {
+        *start += offset;
+    }
+    Some(halves(s, load16(s, row, starts)?))
+}
+
+/// `3 * near + far` of 16 samples per part, from `at + offset`.
+#[inline(always)]
+fn column_sums<S: Simd<L>, const L: usize>(
+    s: S,
+    near: &[u8],
+    far: &[u8],
+    at: [usize; L],
+    offset: usize,
+) -> Option<[S::V; 2]> {
+    let [near_low, near_high] = load_halves(s, near, at, offset)?;
+    let [far_low, far_high] = load_halves(s, far, at, offset)?;
+    Some([
+        s.add16(thrice(s, near_low), far_low),
+        s.add16(thrice(s, near_high), far_high),
+    ])
+}
+
 /// Blends the sums of each sample (`this`) with those to its left and right, and writes the 32
 /// samples of each part to `out` at `at[part]`.
 #[inline(always)]
@@ -27,15 +76,8 @@ fn blend<S: Simd<L>, const L: usize, const SHIFT: i32>(
     out: &mut [u8],
     at: [usize; L],
 ) -> bool {
-    let side = |[low, high]: [S::V; 2], bias: i16| {
-        let bias = s.splat_i16(bias);
-        let blend = |this: S::V, neighbour: S::V| {
-            s.shr16::<SHIFT>(s.add16(s.add16(thrice(s, this), neighbour), bias))
-        };
-        let [this_low, this_high] = this;
-        s.pack16(blend(this_low, low), blend(this_high, high))
-    };
-    let (even, odd) = (side(left, even_bias), side(right, odd_bias));
+    let even = side::<S, L, SHIFT>(s, this, left, even_bias);
+    let odd = side::<S, L, SHIFT>(s, this, right, odd_bias);
     let mut chunks = [[[0u8; 16]; L]; 2];
     let [first, second] = &mut chunks;
     s.store8(s.zip_low8(even, odd), first.each_mut());
@@ -66,8 +108,11 @@ pub(crate) fn h2v1<S: Simd<L>, const L: usize>(
     let mut x = 0;
     while x + step <= width {
         let at: [usize; L] = core::array::from_fn(|part| x + 16 * part);
-        let load = |offset: usize| load16(s, row, at.map(|it| it + offset)).map(|it| halves(s, it));
-        let (Some(left), Some(this), Some(right)) = (load(0), load(1), load(2)) else {
+        let (Some(left), Some(this), Some(right)) = (
+            load_halves(s, row, at, 0),
+            load_halves(s, row, at, 1),
+            load_halves(s, row, at, 2),
+        ) else {
             break;
         };
         if !blend::<S, L, 2>(s, [left, this, right], [1, 2], out, at.map(|it| 2 * it)) {
@@ -91,16 +136,11 @@ pub(crate) fn h2v2<S: Simd<L>, const L: usize>(
     let mut x = 0;
     while x + step <= width {
         let at: [usize; L] = core::array::from_fn(|part| x + 16 * part);
-        let sums = |offset: usize| {
-            let near = halves(s, load16(s, near, at.map(|it| it + offset))?);
-            let far = halves(s, load16(s, far, at.map(|it| it + offset))?);
-            let ([near_low, near_high], [far_low, far_high]) = (near, far);
-            Some([
-                s.add16(thrice(s, near_low), far_low),
-                s.add16(thrice(s, near_high), far_high),
-            ])
-        };
-        let (Some(left), Some(this), Some(right)) = (sums(0), sums(1), sums(2)) else {
+        let (Some(left), Some(this), Some(right)) = (
+            column_sums(s, near, far, at, 0),
+            column_sums(s, near, far, at, 1),
+            column_sums(s, near, far, at, 2),
+        ) else {
             break;
         };
         if !blend::<S, L, 4>(s, [left, this, right], [8, 7], out, at.map(|it| 2 * it)) {

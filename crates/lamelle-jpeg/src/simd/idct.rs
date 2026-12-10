@@ -114,6 +114,43 @@ fn transpose<S: Simd<L>, const L: usize>(s: S, r: [S::V; 8]) -> [S::V; 8] {
 /// One pass: from 8 input rows (16-bit, by frequency) to `2 * H` output rows, each the sum of
 /// the weighted inputs plus `bias`, shifted right by `SHIFT` and saturated to 16 bits. Rows from
 /// `2 * H` on are zero.
+// No closures below: a closure is a function of its own, which does not get the instruction set
+// of the `target_feature` function it is called from, so its intrinsics would stay calls.
+
+/// Rows `a` and `b` interleaved, as the low and the high four lanes.
+#[inline(always)]
+fn zip_rows<S: Simd<L>, const L: usize>(s: S, a: S::V, b: S::V) -> [S::V; 2] {
+    [s.zip_low16(a, b), s.zip_high16(a, b)]
+}
+
+/// The weights of a pair, for `madd`.
+#[inline(always)]
+fn pairs4<S: Simd<L>, const L: usize>(s: S, weights: &[[i16; 2]; 4]) -> [S::V; 4] {
+    let [[a0, a1], [b0, b1], [c0, c1], [d0, d1]] = *weights;
+    [
+        s.pair(a0, a1),
+        s.pair(b0, b1),
+        s.pair(c0, c1),
+        s.pair(d0, d1),
+    ]
+}
+
+/// `even ± odd`, shifted right by `SHIFT`.
+#[inline(always)]
+fn butterfly<S: Simd<L>, const L: usize, const SHIFT: i32>(
+    s: S,
+    even: S::V,
+    odd: S::V,
+) -> [S::V; 2] {
+    [
+        s.shr32::<SHIFT>(s.add32(even, odd)),
+        s.shr32::<SHIFT>(s.sub32(even, odd)),
+    ]
+}
+
+/// One pass: from 8 input rows (16-bit, by frequency) to `2 * H` output rows, each the sum of
+/// the weighted inputs plus `bias`, shifted right by `SHIFT` and saturated to 16 bits. Rows from
+/// `2 * H` on are zero.
 #[inline(always)]
 #[expect(clippy::indexing_slicing, reason = "constant indices, below 8")]
 fn pass<S: Simd<L>, const L: usize, const H: usize, const SHIFT: i32, const QUARTER: bool>(
@@ -122,54 +159,48 @@ fn pass<S: Simd<L>, const L: usize, const H: usize, const SHIFT: i32, const QUAR
     rows: &[S::V; 8],
     bias: [S::V; 2],
 ) -> [S::V; 8] {
-    // The pairs of rows that share a `madd`, each as the low and the high four lanes.
-    let pair = |a: usize, b: usize| {
-        [
-            s.zip_low16(rows[a], rows[b]),
-            s.zip_high16(rows[a], rows[b]),
-        ]
-    };
     let mut out = [s.zero(); 8];
     if QUARTER {
         // Rows 4 to 7 are zero: (0, 2) give the even part, (1, 3) the odd part.
-        let inputs = [pair(0, 2), pair(1, 3)];
-        for (y, pairs) in weights.quarter_pairs.iter().enumerate() {
-            let w = pairs.map(|[first, second]| s.pair(first, second));
-            let half = |h: usize| {
-                let mut even = s.add32(bias[h], s.madd(inputs[0][h], w[0]));
+        let (even_in, odd_in) = (zip_rows(s, rows[0], rows[2]), zip_rows(s, rows[1], rows[3]));
+        for y in 0..H {
+            let [[a0, a1], [b0, b1]] = weights.quarter_pairs[y];
+            let (we, wo) = (s.pair(a0, a1), s.pair(b0, b1));
+            let mut halves = [[s.zero(); 2]; 2];
+            for h in 0..2 {
+                let mut even = s.add32(bias[h], s.madd(even_in[h], we));
                 if weights.doubles_dc {
-                    let [dc_weight, _] = weights.pairs[y][0];
-                    even = s.add32(even, s.madd(inputs[0][h], s.pair(dc_weight, 0)));
+                    even = s.add32(even, s.madd(even_in[h], s.pair(weights.pairs[y][0][0], 0)));
                 }
-                let odd = s.madd(inputs[1][h], w[1]);
-                [
-                    s.shr32::<SHIFT>(s.add32(even, odd)),
-                    s.shr32::<SHIFT>(s.sub32(even, odd)),
-                ]
-            };
-            let ([upper_low, lower_low], [upper_high, lower_high]) = (half(0), half(1));
-            out[y] = s.pack32(upper_low, upper_high);
-            out[2 * H - 1 - y] = s.pack32(lower_low, lower_high);
+                halves[h] = butterfly::<S, L, SHIFT>(s, even, s.madd(odd_in[h], wo));
+            }
+            out[y] = s.pack32(halves[0][0], halves[1][0]);
+            out[2 * H - 1 - y] = s.pack32(halves[0][1], halves[1][1]);
         }
         return out;
     }
-    let inputs = [pair(0, 4), pair(2, 6), pair(1, 3), pair(5, 7)];
-    for (y, pairs) in weights.pairs.iter().enumerate() {
-        let w = pairs.map(|[first, second]| s.pair(first, second));
-        let half = |h: usize| {
-            let weigh = |i: usize| s.madd(inputs[i][h], w[i]);
-            let mut even = s.add32(s.add32(bias[h], weigh(0)), weigh(1));
+    let inputs = [
+        zip_rows(s, rows[0], rows[4]),
+        zip_rows(s, rows[2], rows[6]),
+        zip_rows(s, rows[1], rows[3]),
+        zip_rows(s, rows[5], rows[7]),
+    ];
+    for y in 0..H {
+        let w = pairs4(s, &weights.pairs[y]);
+        let mut halves = [[s.zero(); 2]; 2];
+        for h in 0..2 {
+            let mut even = s.add32(
+                s.add32(bias[h], s.madd(inputs[0][h], w[0])),
+                s.madd(inputs[1][h], w[1]),
+            );
             if weights.doubles_dc {
-                even = s.add32(even, weigh(0));
+                even = s.add32(even, s.madd(inputs[0][h], w[0]));
             }
-            let odd = s.add32(weigh(2), weigh(3));
-            let upper = s.shr32::<SHIFT>(s.add32(even, odd));
-            let lower = s.shr32::<SHIFT>(s.sub32(even, odd));
-            [upper, lower]
-        };
-        let ([upper_low, lower_low], [upper_high, lower_high]) = (half(0), half(1));
-        out[y] = s.pack32(upper_low, upper_high);
-        out[2 * H - 1 - y] = s.pack32(lower_low, lower_high);
+            let odd = s.add32(s.madd(inputs[2][h], w[2]), s.madd(inputs[3][h], w[3]));
+            halves[h] = butterfly::<S, L, SHIFT>(s, even, odd);
+        }
+        out[y] = s.pack32(halves[0][0], halves[1][0]);
+        out[2 * H - 1 - y] = s.pack32(halves[0][1], halves[1][1]);
     }
     out
 }
@@ -193,11 +224,11 @@ pub(crate) fn transform<
     quant: &Block,
 ) -> [[[u8; 8]; 8]; L] {
     let quant_rows = quant.0.as_chunks::<8>().0;
-    let rows: [S::V; 8] = core::array::from_fn(|r| {
+    let mut rows = [s.zero(); 8];
+    for (r, row) in rows.iter_mut().enumerate() {
         let coefficients = blocks.map(|block| &block.0.as_chunks::<8>().0[r]);
-        let steps = [&quant_rows[r]; L];
-        s.mul16(s.load16(coefficients), s.load16(steps))
-    });
+        *row = s.mul16(s.load16(coefficients), s.load16([&quant_rows[r]; L]));
+    }
     let round = 1 << (SHIFT1 - 1);
     let bias = [
         s.i32x4([(CENTER_AND_ROUND << SHIFT1) + round, round, round, round]),
