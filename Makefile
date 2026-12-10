@@ -7,7 +7,7 @@ SHELL := /bin/bash
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint hack test test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint hack test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -28,10 +28,25 @@ hack:
 pre-commit:
 	CI=1 uvx prek@0.5.12 run --all-files --show-diff-on-failure
 
-## Unit and integration tests (every feature), then the doc tests.
+## Unit and integration tests (every feature, then without the vector kernels: no unsafe code),
+## then the doc tests.
 test:
 	cargo nextest run --workspace --all-features --no-fail-fast
+	cargo nextest run -p lamelle-jpeg --no-default-features --no-fail-fast
 	cargo test -p lamelle-jpeg --doc --all-features
+
+## The tests with the vector kernels capped at each instruction set below the processor's best
+## (LAMELLE_JPEG_SIMD): on x86-64, scalar and SSE2 besides AVX2.
+ISAS ?= $(if $(filter x86_64,$(shell uname -m)),scalar sse2,scalar)
+test-isa:
+	for isa in $(ISAS); do LAMELLE_JPEG_SIMD=$$isa cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast; done
+
+## The tests compiled to WebAssembly (wasm32-wasip1), with and without SIMD, run by Node.js.
+test-wasm:
+	for simd in +simd128 -simd128; do \
+		CARGO_TARGET_WASM32_WASIP1_RUNNER="node $(CURDIR)/tools/wasi-run.mjs" RUSTFLAGS="-C target-feature=$$simd" \
+			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1; \
+	done
 
 ## x86-64 without the repository's x86-64-v3 default (.cargo/config.toml).
 test-baseline-cpu:

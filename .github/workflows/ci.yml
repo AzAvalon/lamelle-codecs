@@ -25,6 +25,8 @@ jobs:
           - lint
           - hack
           - test
+          - test-isa
+          - test-wasm
           - test-baseline-cpu
           - test-32bit
           - check-targets
@@ -44,3 +46,22 @@ jobs:
       github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
     secrets:
       github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  # arm64: NEON kernels on Linux (Graviton-like) and Apple silicon. GitHub-hosted runners with the
+  # stable toolchain of rust-toolchain.toml.
+  arm64:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04-arm, macos-15]
+    name: test ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # not pinned yet: Renovate (helpers:pinGitHubActionDigests) pins it to a digest
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: make test test-isa

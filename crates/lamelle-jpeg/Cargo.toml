@@ -18,6 +18,10 @@ include = ["/src/**/*.rs", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/NO
 workspace = true
 
 [features]
-default = []
+# Vector kernels (SSE2, AVX2, NEON, WebAssembly SIMD), the only code with `unsafe`. On by default,
+# the one exception to minimal defaults: it changes no output, only the speed. Without it, the
+# crate has no unsafe code at all.
+simd = []
+default = ["simd"]
 
 [dependencies]

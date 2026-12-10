@@ -7,6 +7,8 @@ mod transform;
 mod weights;
 
 pub(crate) use transform::inverse_transform;
+#[cfg(all(test, feature = "simd"))]
+pub(crate) use transform::inverse_transform_scalar;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

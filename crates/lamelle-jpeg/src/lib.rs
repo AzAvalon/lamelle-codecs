@@ -2,7 +2,9 @@
 //!
 //! It derives from Bun's JPEG codec, which derives from libjpeg-turbo 3.2.0, so it is based in
 //! part on the work of the Independent JPEG Group (NOTICE.md).
-#![forbid(unsafe_code)]
+// All `unsafe` is in the `simd` module; without the feature, there is none.
+#![cfg_attr(not(feature = "simd"), forbid(unsafe_code))]
+#![cfg_attr(feature = "simd", deny(unsafe_code))]
 // Images come from anywhere: a panic must not be reachable from the input.
 #![deny(
     clippy::indexing_slicing,
@@ -22,6 +24,9 @@ mod entropy;
 mod error;
 mod idct;
 mod output;
+#[cfg(feature = "simd")]
+#[allow(unsafe_code)]
+mod simd;
 mod slices;
 mod syntax;
 

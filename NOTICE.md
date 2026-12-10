@@ -34,4 +34,5 @@ comes from and the licences that come with it.
 - Blocks of coefficients are stored row by row, not in the interleaved order of the Highway
   kernels.
 - The Highway kernels (inverse DCT, YCbCr to RGB) are replaced by Rust code with the same
-  arithmetic, which is that of libjpeg-turbo.
+  arithmetic, which is that of libjpeg-turbo: scalar code (the reference), and vector kernels
+  written with `core::arch` (module `simd`, feature `simd`).

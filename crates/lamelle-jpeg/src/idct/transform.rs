@@ -5,6 +5,8 @@ use super::weights::{
 };
 use super::{islow, scaled};
 use crate::coefficients::block::Block;
+#[cfg(feature = "simd")]
+use crate::simd;
 use crate::{Error, Result};
 
 /// Whether only coefficient 0 is nonzero.
@@ -34,6 +36,33 @@ fn put_rows<const W: usize>(
 /// Writes `size` by `size` samples for each of `blocks`, side by side, rows `stride` apart.
 /// `size` is 2 to 8, 10, 12 or 14.
 pub(crate) fn inverse_transform(
+    blocks: &[Block],
+    quant: &Block,
+    size: usize,
+    out: &mut [u8],
+    stride: usize,
+) -> Result<()> {
+    #[cfg(feature = "simd")]
+    {
+        let mut to = simd::Out {
+            samples: out,
+            stride,
+            size,
+            misfit: false,
+        };
+        if simd::inverse_transform(size, blocks, quant, &mut to) {
+            return if to.misfit {
+                Err(Error::Internal)
+            } else {
+                Ok(())
+            };
+        }
+    }
+    inverse_transform_scalar(blocks, quant, size, out, stride)
+}
+
+/// [`inverse_transform`] without the vector kernels: the reference.
+pub(crate) fn inverse_transform_scalar(
     blocks: &[Block],
     quant: &Block,
     size: usize,

@@ -3,10 +3,10 @@ use super::{islow, scaled};
 use crate::coefficients::block::Block;
 
 /// xorshift64*: reproducible blocks without a dependency.
-pub(super) struct Random(u64);
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    pub(super) fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
@@ -14,7 +14,7 @@ impl Random {
     }
 
     /// A block with mostly small coefficients, some zero, a few as large as `limit`.
-    pub(super) fn block(&mut self, limit: i16) -> Block {
+    pub(crate) fn block(&mut self, limit: i16) -> Block {
         let mut block = Block([0; 64]);
         for coef in &mut block.0 {
             let bits = self.next();
