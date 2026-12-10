@@ -12,14 +12,15 @@
 <body class="viz-root">
   <header>
     <h1>lamelle-codecs benchmarks: the last runs</h1>
-    <a href="commit.html">One commit: lamelle-jpeg against the other decoders</a>
+    <a href="commit.html">One commit: lamelle-jpeg and lamelle-zstd against the other decoders</a>
   </header>
-  <p class="muted">One chart per corpus of tiles: the chosen metric over the last runs of a branch,
-    one line per decoder, decoding RGB into a buffer on one core. Medians of the rounds; each run
+  <p class="muted">One chart per corpus: the chosen metric over the last runs of a branch, one line
+    per decoder, decoding into a buffer on one core (JPEG tiles to RGB, zstd frames to bytes). Medians of the rounds; each run
     on a GitHub runner. Click a point to open its commit.</p>
   <form id="filters">
     <label>Branch <select name="ref"></select></label>
     <label>Last runs <input name="n" type="number" min="2" max="500" value="30"></label>
+    <label>Codec <select name="codec"></select></label>
     <label>Metric <select name="metric"></select></label>
     <label>Output <select name="scenario"></select></label>
     <label>Threads <select name="threads"></select></label>
@@ -30,7 +31,7 @@
   <div id="charts"></div>
 
   <script type="module">
-    import { METRICS, SERIES, seriesOf, colour, legend, loadIndex, loadRun, distinct, text, setOptions, short, el } from "./bench.js";
+    import { METRICS, CODECS, codecOf, SERIES, seriesOf, colour, legend, loadIndex, loadRun, distinct, text, setOptions, short, el } from "./bench.js";
 
     const form = document.getElementById("filters");
     const status = document.getElementById("status");
@@ -63,8 +64,12 @@
       const allRows = loaded.flatMap((r) => r.rows).filter((r) => r.status === "ok" && seriesOf(r));
 
       // choices narrow from left to right: each filter offers what the previous ones leave
-      let rows = allRows;
-      const metrics = Object.keys(METRICS);
+      const codecs = Object.keys(CODECS).filter((c) => allRows.some((r) => codecOf(r) === c));
+      setOptions(form.elements.codec, codecs, Object.fromEntries(codecs.map((c) => [c, CODECS[c].label])));
+      want(form.elements.codec, codecs);
+      const codec = form.elements.codec.value;
+      let rows = allRows.filter((r) => codecOf(r) === codec);
+      const metrics = CODECS[codec]?.metrics ?? [];
       setOptions(form.elements.metric, metrics, Object.fromEntries(metrics.map((m) => [m, METRICS[m][0]])));
       want(form.elements.metric, metrics);
       for (const f of FILTERS) {

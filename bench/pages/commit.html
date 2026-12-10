@@ -13,12 +13,13 @@
 </head>
 <body class="viz-root">
   <header>
-    <h1>lamelle-jpeg against the other decoders, one commit</h1>
+    <h1>lamelle-jpeg and lamelle-zstd against the other decoders, one commit</h1>
     <a href="index.html">The last runs</a>
   </header>
   <p id="about" class="muted">Loading…</p>
   <form id="filters">
     <label>Commit <select name="sha"></select></label>
+    <label>Codec <select name="codec"></select></label>
     <label>Metric <select name="metric"></select></label>
     <label>Pass <select name="pass"><option value="warm">warm</option></select></label>
     <label>Corpus <select name="slide"></select></label>
@@ -27,16 +28,17 @@
 
   <div id="summary" class="summary"></div>
 
-  <p class="muted">One card per corpus of tiles and output: the chosen metric, the median of the
-    rounds, each decoder decoding into a buffer on one core. Every decoder's pixels are compared with
-    libjpeg-turbo's before it is timed: lamelle-jpeg must be identical; the others' differences
-    are listed in the numbers. The numbers are under each corpus.</p>
+  <p class="muted">One card per corpus and output: the chosen metric, the median of the rounds,
+    each decoder decoding into a buffer on one core. Every decoder's output is compared with the
+    reference's before it is timed (JPEG: pixels against libjpeg-turbo's; zstd: bytes against
+    libzstd's): ours must be identical; the others' differences are listed in the numbers. The
+    numbers are under each corpus.</p>
   <div id="legend" class="legend"></div>
   <div id="slides"></div>
   <div id="apart"></div>
 
   <script type="module">
-    import { METRICS, SERIES, seriesOf, colour, legend, loadIndex, loadRun, distinct, text, setOptions, fmt, advantage, short, el } from "./bench.js";
+    import { METRICS, CODECS, codecOf, SERIES, seriesOf, colour, legend, loadIndex, loadRun, distinct, text, setOptions, fmt, advantage, short, el } from "./bench.js";
     const form = document.getElementById("filters");
     const about = document.getElementById("about");
     const params = new URLSearchParams(location.search);
@@ -52,8 +54,8 @@
     Chart.defaults.font.size = 12;
     Chart.defaults.animation = false;
 
-    setOptions(form.elements.metric, Object.keys(METRICS), Object.fromEntries(Object.entries(METRICS).map(([k, [l]]) => [k, l])));
-    form.elements.metric.value = params.get("metric") in METRICS ? params.get("metric") : "mpx_per_s";
+    form.elements.codec.dataset.want = params.get("codec") ?? "jpeg";
+    form.elements.metric.dataset.want = params.get("metric") ?? "";
     form.elements.pass.value = params.get("pass") ?? "warm";
 
     // axes and grid recede: muted ink, thin grid, no frame
@@ -78,9 +80,23 @@
         el("a", { href: run.run.url }, run.run.label ?? "workflow run"),
         ...metas.map((meta) => ` · ${meta.cpu ?? ""} (${meta.arch ?? ""}), ${meta.rounds ?? "?"} rounds of ${meta.reps ?? "?"} passes, ${meta.flags ?? ""}`),
       );
+      let rows = run.rows.filter((r) => (r.status === "ok" || r.status === "not_comparable") && seriesOf(r));
+      // the codec, then its metrics (a choice kept while it is one of them)
+      const codecs = Object.keys(CODECS).filter((c) => rows.some((r) => codecOf(r) === c));
+      setOptions(form.elements.codec, codecs, Object.fromEntries(codecs.map((c) => [c, CODECS[c].label])));
+      for (const f of ["codec", "metric"]) {
+        const want = form.elements[f].dataset.want;
+        if (f === "metric") {
+          const ms = CODECS[form.elements.codec.value]?.metrics ?? [];
+          setOptions(form.elements.metric, ms, Object.fromEntries(ms.map((m) => [m, METRICS[m][0]])));
+        }
+        if (want && [...form.elements[f].options].some((o) => o.value === want)) form.elements[f].value = want;
+        delete form.elements[f].dataset.want;
+      }
+      const C = CODECS[form.elements.codec.value] ?? CODECS.jpeg;
+      rows = rows.filter((r) => CODECS[codecOf(r)] === C);
       const metric = form.elements.metric.value, pass = form.elements.pass.value;
       const [mlabel] = METRICS[metric];
-      let rows = run.rows.filter((r) => (r.status === "ok" || r.status === "not_comparable") && seriesOf(r));
       for (const f of ["slide", "threads"]) {
         const want = form.elements[f].dataset.want;
         setOptions(form.elements[f], ["", ...distinct(rows, f)], { "": "all" });
@@ -99,21 +115,21 @@
       const ok = (r) => (r?.status === "ok" ? r : undefined);
       const series = (id) => SERIES.find((s) => s.id === id);
 
-      // summary tiles: Mpx/s of lamelle-jpeg against each other decoder, and of its scalar code
-      const OTHERS = ["libjpeg-turbo", "libjpeg-turbo-c", "zune-jpeg", "petunia-jpeg", "bun-jpeg"];
+      // summary tiles: the rate of our decoder against each other decoder, and of its scalar code
+      const OTHERS = C.others, speed = C.speed, [slabel] = METRICS[speed];
       const vs = Object.fromEntries(OTHERS.map((id) => [id, []]));
-      const s3 = { "lamelle-jpeg-scalar": [] };
-      for (const r of rows.filter((r) => r.lib === "lamelle-jpeg" && r.status === "ok" && r.pass === pass)) {
+      const s3 = { [C.scalar]: [] };
+      for (const r of rows.filter((r) => r.lib === C.ours && r.status === "ok" && r.pass === pass)) {
         const s = seriesOf(r);
-        if (s.id === "lamelle-jpeg") {
+        if (s.id === C.ours) {
           for (const other of OTHERS) {
             const o = ok(at.get(key(series(other), r.slide, r.scenario, r.threads, r.pass)));
-            const x = advantage("mpx_per_s", r.mpx_per_s, o?.mpx_per_s);
+            const x = advantage(speed, r[speed], o?.[speed]);
             if (x) vs[other].push(x);
           }
         } else {
-          const fast = ok(at.get(key(series("lamelle-jpeg"), r.slide, r.scenario, r.threads, r.pass)));
-          const x = fast ? r.mpx_per_s / fast.mpx_per_s : null;
+          const fast = ok(at.get(key(series(C.ours), r.slide, r.scenario, r.threads, r.pass)));
+          const x = fast ? r[speed] / fast[speed] : null;
           if (x) s3[s.id].push(x);
         }
       }
@@ -123,9 +139,9 @@
       const wins = (xs) => `ahead in ${xs.filter((x) => x >= 1).length} of ${xs.length} cells`;
       const tiles = [];
       for (const other of OTHERS)
-        if (vs[other].length) tiles.push(tile(`faster than ${series(other).label}`, geomean(vs[other]), `Mpx/s, geometric mean · ${wins(vs[other])}`));
+        if (vs[other].length) tiles.push(tile(`faster than ${series(other).label}`, geomean(vs[other]), `${slabel}, geometric mean · ${wins(vs[other])}`));
       for (const id of Object.keys(s3))
-        if (s3[id].length) tiles.push(tile(`${series(id).label} ÷ vector kernels`, geomean(s3[id]), "Mpx/s, geometric mean", false));
+        if (s3[id].length) tiles.push(tile(`${series(id).label} ÷ vector kernels`, geomean(s3[id]), `${slabel}, geometric mean`, false));
       document.getElementById("summary").replaceChildren(...tiles);
 
       const slides = distinct(rows, "slide");
@@ -137,7 +153,7 @@
         for (const e of entries) if (e.isIntersecting) { lazy.unobserve(e.target); e.target.draw(); }
       }, { rootMargin: "400px" });
       const sections = slides.map((slide) => {
-        const lines = [...new Set(rows.filter((r) => r.slide === slide && r.lib === "lamelle-jpeg").map((r) => `${r.scenario}|${r.threads}`))]
+        const lines = [...new Set(rows.filter((r) => r.slide === slide && r.lib === C.ours).map((r) => `${r.scenario}|${r.threads}`))]
           .map((s) => s.split("|")).map(([sc, th]) => [sc, Number(th)])
           .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]) || a[1] - b[1]);
         const here = present.filter((s) => rows.some((r) => r.slide === slide && seriesOf(r) === s));
@@ -164,7 +180,7 @@
           return card;
         });
         return el("section", { class: "slide", id: slide }, el("h2", {}, slide),
-          el("div", { class: "minis" }, ...cards), numbers(slide, lines, metric, at, key, series));
+          el("div", { class: "minis" }, ...cards), numbers(C, slide, lines, metric, at, key, series));
       });
       document.getElementById("slides").replaceChildren(...sections);
 
@@ -180,19 +196,19 @@
     }
 
     // the numbers of a slide, every storage and pass side by side (folded under its charts)
-    function numbers(slide, lines, metric, at, key, series) {
+    function numbers(C, slide, lines, metric, at, key, series) {
       const rowsOf = [...at.values()].filter((r) => r.slide === slide);
-      // the decoders lamelle-jpeg is compared with, when measured
-      const others = SERIES.filter((s) => s.id !== "lamelle-jpeg" && rowsOf.some((r) => seriesOf(r) === s));
+      // the decoders ours is compared with, when measured
+      const others = SERIES.filter((s) => s.id !== C.ours && rowsOf.some((r) => seriesOf(r) === s));
       const cell = (s, sc, th, ps) => {
         const r = at.get(key(s, slide, sc, th, ps));
         const v = r?.status === "ok" ? r[metric] : undefined;
-        return [v, el("td", { class: v === undefined ? "muted" : "", title: r?.pixels ?? "" }, v === undefined ? "–" : fmt(v))];
+        return [v, el("td", { class: v === undefined ? "muted" : "", title: r?.[C.check] ?? "" }, v === undefined ? "–" : fmt(v))];
       };
-      const head = el("tr", {}, el("th", { class: "left" }, "output"), el("th", {}, "threads"), el("th", {}, "lamelle-jpeg"),
+      const head = el("tr", {}, el("th", { class: "left" }, "output"), el("th", {}, "threads"), el("th", {}, C.ours),
         ...others.flatMap((s) => [el("th", {}, s.label), el("th", {}, "×")]));
       const body = lines.map(([sc, th]) => {
-        const [ours, td] = cell(series("lamelle-jpeg"), sc, th, "warm");
+        const [ours, td] = cell(series(C.ours), sc, th, "warm");
         return el("tr", {}, el("td", { class: "left" }, sc), el("td", {}, String(th)), td,
           ...others.flatMap((s) => {
             const [theirs, ttd] = cell(s, sc, th, "warm");
@@ -200,8 +216,8 @@
             return [ttd, el("td", { class: `ratio ${cls(x)}` }, x === null ? "–" : `${fmt(x)}×`)];
           }));
       });
-      const pixels = el("table", {}, el("tr", {}, ...["decoder", "pixels against libjpeg-turbo"].map((c) => el("th", { class: "left" }, c))),
-        ...rowsOf.filter((r) => r.pixels).map((r) => el("tr", {}, el("td", { class: "left" }, seriesOf(r)?.label ?? r.lib), el("td", { class: "left" }, r.pixels))));
+      const pixels = el("table", {}, el("tr", {}, ...["decoder", `${C.check} against ${C.against}`].map((c) => el("th", { class: "left" }, c))),
+        ...rowsOf.filter((r) => r[C.check]).map((r) => el("tr", {}, el("td", { class: "left" }, seriesOf(r)?.label ?? r.lib), el("td", { class: "left" }, r[C.check]))));
       return el("details", {}, el("summary", {}, `Numbers: ${METRICS[metric][0]}`), el("table", {}, head, ...body), pixels);
     }
 
