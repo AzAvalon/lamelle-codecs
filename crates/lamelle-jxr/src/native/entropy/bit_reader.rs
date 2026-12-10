@@ -220,7 +220,7 @@ impl<'a> PacketBitReader<'a> {
     /// offset. Bytes beyond the backing slice read as zero, and bits beyond
     /// `bit_length` are cleared. It takes and returns values rather than the
     /// reader so that calling it does not force a register-held reader to memory.
-    #[inline(never)]
+    #[inline]
     fn window(bytes: &[u8], bit_position: usize, bit_length: usize) -> (u64, u32) {
         let byte = bit_position / 8;
         let word = match bytes.get(byte..byte + 8) {
