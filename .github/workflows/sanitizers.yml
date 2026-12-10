@@ -8,6 +8,8 @@ name: Sanitizers
 #   msan  MemorySanitizer: reads of uninitialised memory.
 #   miri  Miri: the unit tests, the kernels' SSE2 and AVX2 intrinsics included.
 #
+# A pull request checks the crates it touches (_changes.yml), the schedule every crate.
+#
 # No ThreadSanitizer job: a decoder is used by one thread at a time and shares nothing but the
 # instruction-set choice (a OnceLock).
 
@@ -27,7 +29,15 @@ permissions:
   contents: read
 
 jobs:
+  # the crates a pull request touches (every crate on the schedule)
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    permissions:
+      contents: read
+
   asan:
+    needs: changes
+    if: needs.changes.outputs.crates != '[]'
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
       contents: read
@@ -35,6 +45,7 @@ jobs:
       test-id: asan
       container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
       reports: false
+      env: CRATES=${{ needs.changes.outputs.list }}
       cache-key: asan
       # the instrumented build is too big to cache
       skip-save-cache-github: true
@@ -46,6 +57,8 @@ jobs:
       github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
   msan:
+    needs: changes
+    if: needs.changes.outputs.crates != '[]'
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
       contents: read
@@ -56,6 +69,7 @@ jobs:
       # seccomp profile denies
       container-options: --security-opt seccomp=unconfined
       reports: false
+      env: CRATES=${{ needs.changes.outputs.list }}
       cache-key: msan
       # the instrumented build is too big to cache
       skip-save-cache-github: true
@@ -67,6 +81,8 @@ jobs:
       github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
   miri:
+    needs: changes
+    if: needs.changes.outputs.crates != '[]'
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
       contents: read
@@ -74,6 +90,7 @@ jobs:
       test-id: miri
       container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
       reports: false
+      env: CRATES=${{ needs.changes.outputs.list }}
       cache-key: miri
       skip-save-cache-github: ${{ github.event_name == 'pull_request' }}
       setup-cmd: "true"

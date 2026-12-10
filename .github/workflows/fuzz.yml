@@ -5,8 +5,10 @@ on:
     - cron: "0 2 * * *"
   pull_request:
     paths:
-      - "crates/lamelle-jpeg/**"
+      - "crates/*/fuzz/**"
+      - "crates/*/src/**"
       - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/fuzz.yml"
   workflow_dispatch:
     inputs:
@@ -22,14 +24,22 @@ permissions:
   contents: read
 
 jobs:
-  # lamelle-jpeg's targets (crates/lamelle-jpeg/fuzz), each from its seeds and the corpus of
+  # the crates a pull request touches (every crate on the schedule and by hand)
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    permissions:
+      contents: read
+
+  # every target of those crates (crates/<crate>/fuzz), each from its seeds and the corpus of
   # earlier runs; every input is decoded at every instruction set of the runner
   fuzz:
+    needs: changes
+    if: needs.changes.outputs.fuzz != '[]'
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, tables, differential]
-    name: ${{ matrix.target }}
+        include: ${{ fromJSON(needs.changes.outputs.fuzz) }}
+    name: ${{ matrix.crate }} ${{ matrix.target }}
     env:
       SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}
     runs-on: ubuntu-26.04
@@ -40,20 +50,23 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: crates/lamelle-jpeg/fuzz
-          key: fuzz
+          workspaces: crates/${{ matrix.crate }}/fuzz
+          key: fuzz-${{ matrix.crate }}
           save-if: ${{ github.event_name != 'pull_request' }}
       - name: Corpus of earlier runs
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: crates/lamelle-jpeg/fuzz/corpus/${{ matrix.target }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
-          restore-keys: fuzz-corpus-${{ matrix.target }}-
-      - name: Fuzz ${{ matrix.target }}
-        run: make fuzz FUZZ_TARGET=${{ matrix.target }} FUZZ_SECONDS="$SECONDS_PER_TARGET"
+          path: crates/${{ matrix.crate }}/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.crate }}-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.crate }}-${{ matrix.target }}-
+      - name: Fuzz ${{ matrix.crate }} ${{ matrix.target }}
+        env:
+          FUZZ_CRATE: ${{ matrix.crate }}
+          FUZZ_TARGET: ${{ matrix.target }}
+        run: make fuzz FUZZ_SECONDS="$SECONDS_PER_TARGET"
       - name: Failing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-${{ matrix.target }}
-          path: crates/lamelle-jpeg/fuzz/artifacts/${{ matrix.target }}/
+          name: fuzz-${{ matrix.crate }}-${{ matrix.target }}
+          path: crates/${{ matrix.crate }}/fuzz/artifacts/${{ matrix.target }}/

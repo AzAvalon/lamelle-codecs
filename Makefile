@@ -4,10 +4,17 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
+# The crates the targets below work on (CI: the crates a pull request touches, see
+# .github/scripts/changed_crates.py); every crate of crates/ by default
+CRATES ?= $(notdir $(patsubst %/,%,$(dir $(wildcard crates/*/Cargo.toml))))
+PKGS = $(foreach c,$(CRATES),-p $(c))
+# the variable capping a crate's vector kernels: lamelle-jpeg -> LAMELLE_JPEG_SIMD
+simd-var = $(subst -,_,$(shell echo $(1) | tr a-z A-Z))_SIMD
+
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint hack rules parity pull-corpus check-corpus bench bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -16,17 +23,22 @@ fmt:
 ## rustfmt, clippy on every feature set, rustdoc.
 lint:
 	cargo fmt --all --check
-	cargo clippy --workspace --all-targets --all-features -- -D warnings
-	cargo clippy -p lamelle-jpeg --all-targets --no-default-features -- -D warnings
-	RUSTDOCFLAGS="-D warnings" cargo doc -p lamelle-jpeg --no-deps --all-features
+	cargo clippy $(PKGS) --all-targets --all-features -- -D warnings
+	cargo clippy $(PKGS) --all-targets --no-default-features -- -D warnings
+	RUSTDOCFLAGS="-D warnings" cargo doc $(PKGS) --no-deps --all-features
 
-## The bench site's script and its tests (no build).
+## clippy on the bench crate (bench/), which builds on every crate.
+lint-bench:
+	cargo clippy -p lamelle-codecs-bench --all-targets --all-features -- -D warnings
+
+## The scripts of the bench site and of the CI, and their tests (no build).
 rules:
 	cd bench/ci && python3 -m unittest -q test_pages
+	cd .github/scripts && python3 -m unittest -q test_changed_crates
 
 ## Every Cargo feature of each crate builds alone.
 hack:
-	cargo hack check -p lamelle-jpeg --each-feature --no-dev-deps
+	cargo hack check $(PKGS) --each-feature --no-dev-deps
 
 ## The commit hooks on the whole tree (.pre-commit-config.yaml).
 pre-commit:
@@ -35,15 +47,16 @@ pre-commit:
 ## Unit and integration tests (every feature, then without the vector kernels: no unsafe code),
 ## then the doc tests.
 test:
-	cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast
-	cargo nextest run -p lamelle-jpeg --no-default-features --no-fail-fast
-	cargo test -p lamelle-jpeg --doc --all-features
+	cargo nextest run $(PKGS) --all-features --no-fail-fast
+	cargo nextest run $(PKGS) --no-default-features --no-fail-fast
+	cargo test $(PKGS) --doc --all-features
 
 ## The tests with the vector kernels capped at each instruction set below the processor's best
-## (LAMELLE_JPEG_SIMD): on x86-64, scalar and SSE2 besides AVX2.
+## (<CRATE>_SIMD, e.g. LAMELLE_JPEG_SIMD): on x86-64, scalar and SSE2 besides AVX2.
 ISAS ?= $(if $(filter x86_64,$(shell uname -m)),scalar sse2,scalar)
 test-isa:
-	for isa in $(ISAS); do LAMELLE_JPEG_SIMD=$$isa cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast; done
+	$(foreach c,$(CRATES),for isa in $(ISAS); do \
+		$(call simd-var,$(c))=$$isa cargo nextest run -p $(c) --all-features --no-fail-fast; done;)
 
 ## Node.js 24 or newer runs the WebAssembly targets (the only runtime measured and tested).
 NODE_CHECK = node -e 'if (+process.versions.node.split(".")[0] < 24) { console.error("Node.js 24 or newer is needed, found " + process.version); process.exit(1) }'
@@ -54,7 +67,7 @@ test-wasm:
 	$(NODE_CHECK)
 	for simd in +simd128 +simd128,+relaxed-simd -simd128; do \
 		CARGO_TARGET_WASM32_WASIP1_RUNNER="node $(CURDIR)/tools/wasi-run.mjs" RUSTFLAGS="-C target-feature=$$simd" \
-			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1 || exit 1; \
+			cargo test --release $(PKGS) --all-features --target wasm32-wasip1 || exit 1; \
 	done
 
 ## Pixels against libjpeg-turbo (the turbojpeg crate, built from source: needs cmake and nasm) on
@@ -66,39 +79,42 @@ parity:
 
 ## x86-64 without the repository's x86-64-v3 default (.cargo/config.toml).
 test-baseline-cpu:
-	RUSTFLAGS="-C target-cpu=x86-64" cargo nextest run -p lamelle-jpeg --all-features --no-fail-fast
+	RUSTFLAGS="-C target-cpu=x86-64" cargo nextest run $(PKGS) --all-features --no-fail-fast
 
 ## The tests on i686 Linux, a 32-bit target (needs gcc-multilib).
 test-32bit:
-	cargo nextest run -p lamelle-jpeg --target i686-unknown-linux-gnu --all-features --no-fail-fast
+	cargo nextest run $(PKGS) --target i686-unknown-linux-gnu --all-features --no-fail-fast
 
 ## The other targets build: WebAssembly with SIMD (and relaxed-simd) and without, Linux and Apple
 ## arm64.
 check-targets:
-	cargo clippy -p lamelle-jpeg --all-features --target wasm32-unknown-unknown -- -D warnings
-	RUSTFLAGS="-C target-feature=+simd128,+relaxed-simd" cargo clippy -p lamelle-jpeg --all-features --target wasm32-unknown-unknown -- -D warnings
-	RUSTFLAGS="-C target-feature=-simd128" cargo check -p lamelle-jpeg --all-features --target wasm32-unknown-unknown
-	cargo clippy -p lamelle-jpeg --all-features --target aarch64-unknown-linux-gnu -- -D warnings
-	cargo clippy -p lamelle-jpeg --all-features --target aarch64-apple-darwin -- -D warnings
+	cargo clippy $(PKGS) --all-features --target wasm32-unknown-unknown -- -D warnings
+	RUSTFLAGS="-C target-feature=+simd128,+relaxed-simd" cargo clippy $(PKGS) --all-features --target wasm32-unknown-unknown -- -D warnings
+	RUSTFLAGS="-C target-feature=-simd128" cargo check $(PKGS) --all-features --target wasm32-unknown-unknown
+	cargo clippy $(PKGS) --all-features --target aarch64-unknown-linux-gnu -- -D warnings
+	cargo clippy $(PKGS) --all-features --target aarch64-apple-darwin -- -D warnings
 
 # The machine's target: cargo-fuzz builds for its own target by default, which is musl when it was
 # installed as a static binary (as in the CI image)
 HOST := $(shell rustc -vV | sed -n 's/^host: //p')
 
-## Every fuzz target builds (nightly, AddressSanitizer). The seeds and regressions replay in a
-## normal test (fuzzing::tests).
+## Every fuzz target of each crate with a fuzz/ directory builds (nightly, AddressSanitizer). The
+## seeds and regressions replay in a normal test (fuzzing::tests).
 fuzz-build:
-	cd crates/lamelle-jpeg && cargo +$(NIGHTLY) fuzz build -a --target $(HOST)
+	$(foreach c,$(CRATES),$(if $(wildcard crates/$(c)/fuzz/Cargo.toml),\
+		(cd crates/$(c) && cargo +$(NIGHTLY) fuzz build -a --target $(HOST));))
 
-## One fuzz target (FUZZ_TARGET: decode, tables, differential or header) for FUZZ_SECONDS, from its seeds
-## (differential: those of decode) and the corpus of earlier runs (fuzz/corpus/<target>). Failing
-## inputs go to fuzz/artifacts/<target>. LAMELLE_JPEG_SIMD caps the instruction set.
+## One fuzz target of FUZZ_CRATE (FUZZ_TARGET: for lamelle-jpeg decode, tables, differential or
+## header) for FUZZ_SECONDS, from its seeds (differential: those of decode) and the corpus of
+## earlier runs (fuzz/corpus/<target>). Failing inputs go to fuzz/artifacts/<target>.
+## <CRATE>_SIMD caps the instruction set.
 FUZZ_SECONDS ?= 60
+FUZZ_CRATE ?= lamelle-jpeg
 FUZZ_TARGET ?= decode
 FUZZ_SEEDS = $(if $(filter differential,$(FUZZ_TARGET)),decode,$(FUZZ_TARGET))
 fuzz:
-	mkdir -p crates/lamelle-jpeg/fuzz/corpus/$(FUZZ_TARGET)
-	cd crates/lamelle-jpeg && cargo +$(NIGHTLY) fuzz run -a --target $(HOST) $(FUZZ_TARGET) \
+	mkdir -p crates/$(FUZZ_CRATE)/fuzz/corpus/$(FUZZ_TARGET)
+	cd crates/$(FUZZ_CRATE) && cargo +$(NIGHTLY) fuzz run -a --target $(HOST) $(FUZZ_TARGET) \
 		fuzz/corpus/$(FUZZ_TARGET) fuzz/seeds/$(FUZZ_SEEDS) -- \
 		-max_total_time=$(FUZZ_SECONDS) -rss_limit_mb=2048 -max_len=65536 -timeout=30
 
@@ -107,25 +123,25 @@ fuzz:
 ## and stores of the vector kernels show here.
 asan:
 	RUSTFLAGS="-Zsanitizer=address" CARGO_PROFILE_DEV_DEBUG=line-tables-only ASAN_OPTIONS=detect_leaks=1 \
-		cargo +$(NIGHTLY) nextest run -p lamelle-jpeg --all-features --no-fail-fast \
+		cargo +$(NIGHTLY) nextest run $(PKGS) --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
 ## The same under MemorySanitizer: reads of uninitialised memory (no C code to instrument).
 msan:
 	LAMELLE_TEST_REDUCED=1 RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
-		cargo +$(NIGHTLY) nextest run --profile msan -p lamelle-jpeg --all-features --no-fail-fast \
+		cargo +$(NIGHTLY) nextest run --profile msan $(PKGS) --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
 ## Miri (nightly) on the unit tests, the vector kernels' included (Miri runs SSE2 and AVX2
 ## intrinsics): undefined behaviour in the unsafe code. Under Miri the tests take fewer inputs.
 miri:
-	MIRIFLAGS=-Zmiri-disable-isolation cargo +$(NIGHTLY) miri nextest run -p lamelle-jpeg --lib \
+	MIRIFLAGS=-Zmiri-disable-isolation cargo +$(NIGHTLY) miri nextest run $(PKGS) --lib \
 		--all-features --no-fail-fast
 
 ## Coverage of the tests (cargo-llvm-cov), as lcov.info.
 coverage:
 	cargo llvm-cov clean --workspace
-	CARGO_PROFILE_DEV_DEBUG=0 cargo llvm-cov nextest -p lamelle-jpeg --all-features --lcov --output-path lcov.info
+	CARGO_PROFILE_DEV_DEBUG=0 cargo llvm-cov nextest $(PKGS) --all-features --lcov --output-path lcov.info
 
 # The tile corpora of the benchmark and of `make parity` in CI: a prefix of the slide bucket of
 # lamelle (Cloudflare R2, read with the AWS CLI and the AWS_* variables), one directory per
