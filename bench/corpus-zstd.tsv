@@ -1,11 +1,11 @@
 # file	sha256	size	source (a slide of s3://lamelle-ci-assets, or a JPEG tile of bench/corpus.tsv)
 czi-zstd0/zeiss-5-slidepreview-zstd0.zst	1237c4bbbe4004a0e424d1350e51c9ed07c13c4703a6202afdccdc7611d4d859	1607073	czi/Zeiss-5-SlidePreview-Zstd0.czi: the SlidePreview subblock, raw (16-bit BGR)
 czi-zstd1/zeiss-5-slidepreview-zstd1-hilo.zst	ecec47bb615ab2f6007bc26916af575c550647bcafbcb0dc62b698bd920f5c4e	1536914	czi/Zeiss-5-SlidePreview-Zstd1-HiLo.czi: the SlidePreview subblock, raw (16-bit BGR, HiLo)
-gray16-l01/zstd0-channel0.zst	b664cb46d93ea276319e95d6e9d9d967405a45a11de079a4e9720dae468aded4	612716	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 1
-gray16-l03/zstd0-channel0.zst	6c2702971c2d44a6d1785f77c68af660b708126173b22f79655f5ba8fea6ed70	585519	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 3
-gray16-l03-checksum/zstd0-channel0.zst	e636ec52a2623c5c285ab41af64b80e7876f9f67fb92da6aae2b16ffb761f716	585523	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 3, checksum
-gray16-l09/zstd0-channel0.zst	b282d3a09d98286bdfda6970aff01733edebcb34ff4d4ae09693d3c43d5feea0	567421	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 9
-gray16-l19/zstd0-channel0.zst	8beb7850e1e066157fe74cd6ebac11b72f8ebf619bb79480521953cdefe24c20	514965	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 19
+gray16-l01/zstd0-channel0.zst	b664cb46d93ea276319e95d6e9d9d967405a45a11de079a4e9720dae468aded4	612716	czi-zstd0, channel 0 (16-bit gray), libzstd 1.6.0 level 1
+gray16-l03/zstd0-channel0.zst	6c2702971c2d44a6d1785f77c68af660b708126173b22f79655f5ba8fea6ed70	585519	czi-zstd0, channel 0 (16-bit gray), libzstd 1.6.0 level 3
+gray16-l03-checksum/zstd0-channel0.zst	e636ec52a2623c5c285ab41af64b80e7876f9f67fb92da6aae2b16ffb761f716	585523	czi-zstd0, channel 0 (16-bit gray), libzstd 1.6.0 level 3, checksum
+gray16-l09/zstd0-channel0.zst	b282d3a09d98286bdfda6970aff01733edebcb34ff4d4ae09693d3c43d5feea0	567421	czi-zstd0, channel 0 (16-bit gray), libzstd 1.6.0 level 9
+gray16-l19/zstd0-channel0.zst	8beb7850e1e066157fe74cd6ebac11b72f8ebf619bb79480521953cdefe24c20	514965	czi-zstd0, channel 0 (16-bit gray), libzstd 1.6.0 level 19
 tiff-l3/bif-bif_000219-x0000-y0000.zst	63ffeb962732803b00d52bec52f43845fbe5f62949f30368c3adcc8007478760	298242	bif/bif_000219.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
 tiff-l3/bif-bif_000219-x0000-y0512.zst	d07d6e2117d6804ba1fd91b2e993f5043033bde1a06254cbf833692a6ce1a192	300862	bif/bif_000219.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
 tiff-l3/bif-bif_000321-x0000-y0000.zst	b4038feebe0b90ef25dc1172716f63c6bd65aa7ec2dd7fd8de78ac445aaea257	431006	bif/bif_000321.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
