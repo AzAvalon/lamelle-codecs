@@ -48,7 +48,7 @@ pub(crate) fn load(src: &[u8], start: isize) -> u64 {
 
 #[inline(always)]
 pub(crate) fn low_bits(value: u64, count: u32) -> u64 {
-    /// Without BMI2, a load is cheaper than a shift.
+    /// Without BMI2 (`bzhi`), a load is cheaper than a shift.
     #[expect(clippy::indexing_slicing, reason = "evaluated by the compiler")]
     static MASKS: [u32; 256] = {
         let (mut masks, mut count) = ([0; _], 0);
@@ -59,7 +59,7 @@ pub(crate) fn low_bits(value: u64, count: u32) -> u64 {
         masks
     };
 
-    if cfg!(target_arch = "x86_64") {
+    if cfg!(all(target_arch = "x86_64", not(target_feature = "bmi2"))) {
         value & u64::from(*MASKS.at(count as usize % 256))
     } else {
         value & !u64::MAX.wrapping_shl(count)
@@ -73,6 +73,52 @@ fn read_below(src: &[u8], end: &mut isize, count: u32) -> u32 {
     let unread = REFILLED + *end as u32 % 8 - count;
     *end -= count as isize;
     low_bits(word.wrapping_shr(unread), count) as u32
+}
+
+/// The bits below `end`, from a load that has at least `REFILLED` of them.
+struct Bits<'a> {
+    src: &'a [u8],
+    word: u64,
+    /// How many bits of `word` are below `end`.
+    avail: u32,
+    end: isize,
+}
+
+impl<'a> Bits<'a> {
+    #[inline(always)]
+    fn new(src: &'a [u8], end: isize) -> Self {
+        let mut bits = Self {
+            src,
+            word: 0,
+            avail: 0,
+            end,
+        };
+        bits.refill();
+        bits
+    }
+
+    #[inline(always)]
+    fn refill(&mut self) {
+        let start = (self.end - REFILLED as isize) >> 3;
+        self.word = load(self.src, start);
+        self.avail = (self.end - 8 * start) as u32;
+    }
+
+    /// Unless `count` bits are there.
+    #[inline(always)]
+    fn refill_below(&mut self, count: u32) {
+        if self.avail < count {
+            self.refill();
+        }
+    }
+
+    /// `count` bits, as `read_below` reads them. There are so many in `word`.
+    #[inline(always)]
+    fn read(&mut self, count: u32) -> u32 {
+        self.avail = self.avail.wrapping_sub(count);
+        self.end -= count as isize;
+        low_bits(self.word.wrapping_shr(self.avail), count) as u32
+    }
 }
 
 /// The offset that `value` stands for.
@@ -129,28 +175,55 @@ impl<'a> Reader<'a> {
 impl Iterator for Reader<'_> {
     type Item = Sequence;
 
+    #[inline(always)]
     fn next(&mut self) -> Option<Sequence> {
         self.left = self.left.checked_sub(1)?;
         let row = |kind: usize| self.tables.at(kind).row(kind, *self.states.at(kind));
         let rows = [row(0), row(1), row(2)];
-        let (src, bits_left) = (self.src, &mut self.bits_left);
-        let mut read = |count| read_below(src, bits_left, count);
-        let mut number = |kind: usize| {
-            let (count, prefix) = extra_bits_and_prefix((rows.at(kind) >> 32) as u32, kind);
-            prefix << count | read(count)
-        };
-        let (value, match_len) = (number(OFFSET), number(MATCH_LENGTH) + MIN_MATCH);
-        let literal_len = number(LITERAL_LENGTH);
-        if self.left != 0 {
-            for kind in [LITERAL_LENGTH, MATCH_LENGTH, OFFSET] {
-                let row = *rows.at(kind);
-                *self.states.at_mut(kind) = next_state(row) + read(state_bits(row)) as usize;
-            }
+        let has_next = self.left != 0;
+        Some(decode(
+            rows,
+            self.src,
+            (&mut self.bits_left, &mut self.states),
+            has_next,
+            &mut self.repeats,
+        ))
+    }
+}
+
+/// The sequence of the states' `rows`, and the next states unless it is the last. Moves `end`
+/// down by the bits it reads.
+#[inline(always)]
+pub(crate) fn decode(
+    rows: [u64; 3],
+    src: &[u8],
+    (end, states): (&mut isize, &mut [usize; 3]),
+    has_next: bool,
+    repeats: &mut [u32; GROUP],
+) -> Sequence {
+    // The extra bits of a sequence are at most 31 + 16 + 16, its state bits 9 + 8 + 9: a load
+    // for the offset, one for the lengths if the offset took more than 24, one for the states.
+    // The bits are those `read_below` reads.
+    let mut bits = Bits::new(src, *end);
+    let number = |bits: &mut Bits<'_>, kind: usize| {
+        let (count, prefix) = extra_bits_and_prefix((rows.at(kind) >> 32) as u32, kind);
+        prefix << count | bits.read(count)
+    };
+    let value = number(&mut bits, OFFSET);
+    bits.refill_below(32);
+    let match_len = number(&mut bits, MATCH_LENGTH) + MIN_MATCH;
+    let literal_len = number(&mut bits, LITERAL_LENGTH);
+    if has_next {
+        bits.refill_below(26);
+        for kind in [LITERAL_LENGTH, MATCH_LENGTH, OFFSET] {
+            let row = *rows.at(kind);
+            *states.at_mut(kind) = next_state(row) + bits.read(state_bits(row)) as usize;
         }
-        Some(Sequence {
-            literal_len,
-            match_len,
-            offset: resolve(&mut self.repeats, value, literal_len),
-        })
+    }
+    *end = bits.end;
+    Sequence {
+        literal_len,
+        match_len,
+        offset: resolve(repeats, value, literal_len),
     }
 }
