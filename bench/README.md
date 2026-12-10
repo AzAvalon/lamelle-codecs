@@ -8,7 +8,7 @@ build without the libraries they are compared with. It holds:
 - the lists of corpora (`corpus.tsv` for JPEG, `corpus-zstd.tsv` for zstd);
 - the benchmark site and what builds it (`pages/` and `ci/`, copied from lamelle's).
 - the reference runs of [BENCH.md](../BENCH.md) (`results/98bdc3f/cells.tsv`, and
-  `results/9410993-wide/cells.tsv` for more than 8 bits, `results/50080de-zstd/cells.tsv` for
+  `results/9410993-wide/cells.tsv` for more than 8 bits, `results/ad3e5f8-zstd/cells.tsv` for
   zstd), from dedicated machines. They are kept
   apart from the GitHub runners' results: the site never shows them, and the two are never
   compared.
