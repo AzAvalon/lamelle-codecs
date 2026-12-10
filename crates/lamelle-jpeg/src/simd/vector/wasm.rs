@@ -1,5 +1,9 @@
 //! WebAssembly SIMD (128-bit), when the module is built with `+simd128`. Its arithmetic is
 //! safe; loads and stores take pointers.
+//!
+//! Built with `+relaxed-simd` as well, the Q15 multiply takes the relaxed instruction, on inputs
+//! where the relaxed-simd proposal leaves its result fully determined (never both operands
+//! -32768), so the bytes stay those of every other build on every host.
 
 use super::Simd;
 use core::arch::wasm32::*;
@@ -96,21 +100,12 @@ impl Simd<1> for Wasm {
     }
     #[inline(always)]
     fn mulhrs16(self, a: v128, b: v128) -> v128 {
+        // The relaxed form differs only when both lanes are -32768, which the callers' constant
+        // weights never are.
+        #[cfg(target_feature = "relaxed-simd")]
+        return i16x8_relaxed_q15mulr(a, b);
+        #[cfg(not(target_feature = "relaxed-simd"))]
         i16x8_q15mulr_sat(a, b)
-    }
-    #[inline(always)]
-    fn shuffle8(self, v: v128, table: [u8; 16]) -> v128 {
-        // SAFETY: reads the 16 bytes of `table`.
-        i8x16_swizzle(v, unsafe { v128_load(table.as_ptr().cast()) })
-    }
-    #[inline(always)]
-    fn maddubs(self, a: v128, b: v128) -> v128 {
-        let low = i16x8_mul(u16x8_extend_low_u8x16(a), i16x8_extend_low_i8x16(b));
-        let high = i16x8_mul(u16x8_extend_high_u8x16(a), i16x8_extend_high_i8x16(b));
-        i16x8_narrow_i32x4(
-            i32x4_extadd_pairwise_i16x8(low),
-            i32x4_extadd_pairwise_i16x8(high),
-        )
     }
     #[inline(always)]
     fn madd(self, a: v128, b: v128) -> v128 {
@@ -155,6 +150,15 @@ impl Simd<1> for Wasm {
     #[inline(always)]
     fn zip_high32(self, a: v128, b: v128) -> v128 {
         i32x4_shuffle::<2, 6, 3, 7>(a, b)
+    }
+    #[inline(always)]
+    fn lanes16_from<const N: usize>(self, low: v128, high: v128) -> v128 {
+        const { assert!(N == 1 || N == 2) };
+        if N == 1 {
+            i16x8_shuffle::<1, 2, 3, 4, 5, 6, 7, 8>(low, high)
+        } else {
+            i16x8_shuffle::<2, 3, 4, 5, 6, 7, 8, 9>(low, high)
+        }
     }
     #[inline(always)]
     fn zip_low64(self, a: v128, b: v128) -> v128 {
