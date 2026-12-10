@@ -1,17 +1,17 @@
 //! Runs the scans of a file, and takes their blocks to the output (jdcoefct.c).
 
-use crate::arithmetic::Arithmetic;
-use crate::bit_reader::Window;
-use crate::block::{self, Block, Zigzag};
-use crate::header::{ColorSpace, Frame, Grid, Header, Process, Scan, Segments, Tables};
+use crate::coefficients::block::{self, Block, Zigzag};
+use crate::coefficients::smoothing::{self, Accuracy, Progress};
+use crate::entropy::arithmetic::Arithmetic;
+use crate::entropy::bit_reader::Window;
+use crate::entropy::lossless;
+use crate::entropy::progressive::{self, Progressive};
+use crate::entropy::scan::{EntropyDecoder, Layout, Region, Regions, Restarts};
+use crate::entropy::sequential::{BATCH_ROOM, Sequential, StepTables};
 use crate::output::Output;
-use crate::progressive::{self, Progressive};
-use crate::scan::{EntropyDecoder, Layout, Region, Regions, Restarts};
-use crate::sequential::{BATCH_ROOM, Sequential, StepTables};
-use crate::smoothing::{self, Accuracy, Progress};
-use crate::{
-    Error, MAX_COMPONENTS, Result, batches, fill_up, filled, lossless, wrapped, wrapped_mut,
-};
+use crate::slices::{batches, fill_up, filled, wrapped, wrapped_mut};
+use crate::syntax::header::{ColorSpace, Frame, Grid, Header, Process, Scan, Segments, Tables};
+use crate::{Error, MAX_COMPONENTS, Result};
 
 /// The most blocks that are decoded before they are transformed. They fit in the L1 cache.
 const BATCH_LEN: usize = 96;
@@ -408,5 +408,37 @@ impl<'a> Decoder<'a> {
             last_strip_with_data,
             output,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One gray block with the DC coefficient 5, and 8 for all quantization steps.
+    fn one_block() -> Vec<u8> {
+        let mut file = Vec::new();
+        file.extend([0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0]);
+        file.extend([8; 64]);
+        file.extend([0xFF, 0xC0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0]);
+        file.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0]);
+        file.extend([0b1001_0110, 0b1011_1111, 0xFF, 0xD9]);
+        file
+    }
+
+    #[test]
+    fn a_file_starts_with_soi() {
+        for bytes in [&b""[..], b"\xFF", b"\xD8\xFF", b"\x89PNG"] {
+            assert_eq!(Decoder::new(bytes).err(), Some(Error::InvalidSignature));
+        }
+    }
+
+    #[test]
+    fn the_smallest_scale_is_an_eighth() -> Result<()> {
+        for eighths in [0, 1] {
+            let image = Decoder::new(&one_block())?.decode(eighths)?;
+            assert_eq!(image.rgba, [133, 133, 133, 255]);
+        }
+        Ok(())
     }
 }

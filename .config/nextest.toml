@@ -1,0 +1,5 @@
+# cargo-nextest: every test in a process of its own (doc tests: `cargo test --doc`).
+[profile.default]
+# a test still running after a minute is reported, and killed after five: a hang fails the run
+# instead of blocking it
+slow-timeout = { period = "60s", terminate-after = 5 }

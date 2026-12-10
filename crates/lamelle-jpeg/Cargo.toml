@@ -1,16 +1,23 @@
 [package]
-name = "bun_jpeg"
-version.workspace = true
+name = "lamelle-jpeg"
+version = "0.1.0"
 edition.workspace = true
-
-[lib]
-path = "lib.rs"
+rust-version.workspace = true
+description = "Pure-Rust JPEG decoder, byte-exact with libjpeg-turbo, for whole-slide image tiles"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/lamelle-jpeg"
+readme = "README.md"
+keywords = ["jpeg", "decoder", "image", "wsi", "pathology"]
+categories = ["multimedia::images", "parser-implementations"]
+# What crates.io gets: the sources, the README and the licences (the repository's root files).
+include = ["/src/**/*.rs", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/NOTICE.md", "/licenses/*"]
 
 [lints]
 workspace = true
 
+[features]
+default = []
+
 [dependencies]
-thiserror.workspace = true
-bun_alloc.workspace = true
-bun_core.workspace = true
-bun_highway.workspace = true

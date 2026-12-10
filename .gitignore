@@ -1,0 +1,7 @@
+/target*
+# coverage, editors, rustfmt backups
+lcov.info
+**/*.rs.bk
+.idea/
+.DS_Store
+*.log

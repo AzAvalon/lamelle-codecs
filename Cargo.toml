@@ -1,0 +1,41 @@
+[workspace]
+# crates/: the decoders (lamelle-jpeg). bench/: the speed comparison with other decoders. The fuzz
+# targets (crates/lamelle-jpeg/fuzz, nightly) are a workspace of their own.
+members = ["crates/lamelle-jpeg"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/AzAvalon/lamelle-codecs"
+homepage = "https://github.com/AzAvalon/lamelle-codecs"
+
+[profile.release]
+debug = 1
+codegen-units = 1
+lto = "thin"
+
+# the release-mode tests (parity with libjpeg-turbo on real tiles): optimised like release, built in
+# a fraction of its time
+[profile.ci]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = 0
+
+[profile.bench]
+debug = 1
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+# a range check before a cast is a `try_from`
+checked_conversions = "warn"
+# widening casts through `From`: they stop compiling if a type ever narrows or changes sign
+cast_lossless = "warn"
+# every unsafe block says why it is sound, for one unsafe operation
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"

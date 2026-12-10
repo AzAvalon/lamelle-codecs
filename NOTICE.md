@@ -23,3 +23,15 @@ comes from and the licences that come with it.
 - Bun runs the codec's transforms and colour conversions in C++ kernels built on Google
   Highway (Apache-2.0). Those kernels are not part of the imported directory and are not used
   here: lamelle-jpeg has its own Rust versions of them.
+
+### Changes from Bun's codec
+
+- The encoder is removed (`encoder.rs`, `sequential_encoder.rs`, `progressive_encoder.rs`,
+  `strips.rs`, `bit_writer.rs`, `segment_writer.rs`, and the encoder parts of `huffman.rs`).
+- Bun's internal crates (`bun_alloc`, `bun_core`, `bun_highway`) and `thiserror` are not used.
+- It builds on stable Rust: no `hint_prefetch` (the prefetches are dropped) and no
+  `vec_fallible_shrink` (only the encoder used it).
+- Blocks of coefficients are stored row by row, not in the interleaved order of the Highway
+  kernels.
+- The Highway kernels (inverse DCT, YCbCr to RGB) are replaced by Rust code with the same
+  arithmetic, which is that of libjpeg-turbo.
