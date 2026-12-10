@@ -1,0 +1,456 @@
+# file	sha256	size	source (a slide of s3://lamelle-ci-assets, or a JPEG tile of bench/corpus.tsv)
+czi-zstd0/zeiss-5-slidepreview-zstd0.zst	1237c4bbbe4004a0e424d1350e51c9ed07c13c4703a6202afdccdc7611d4d859	1607073	czi/Zeiss-5-SlidePreview-Zstd0.czi: the SlidePreview subblock, raw (16-bit BGR)
+czi-zstd1/zeiss-5-slidepreview-zstd1-hilo.zst	ecec47bb615ab2f6007bc26916af575c550647bcafbcb0dc62b698bd920f5c4e	1536914	czi/Zeiss-5-SlidePreview-Zstd1-HiLo.czi: the SlidePreview subblock, raw (16-bit BGR, HiLo)
+gray16-l01/zstd0-channel0.zst	b664cb46d93ea276319e95d6e9d9d967405a45a11de079a4e9720dae468aded4	612716	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 1
+gray16-l03/zstd0-channel0.zst	6c2702971c2d44a6d1785f77c68af660b708126173b22f79655f5ba8fea6ed70	585519	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 3
+gray16-l03-checksum/zstd0-channel0.zst	e636ec52a2623c5c285ab41af64b80e7876f9f67fb92da6aae2b16ffb761f716	585523	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 3, checksum
+gray16-l09/zstd0-channel0.zst	b282d3a09d98286bdfda6970aff01733edebcb34ff4d4ae09693d3c43d5feea0	567421	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 9
+gray16-l19/zstd0-channel0.zst	8beb7850e1e066157fe74cd6ebac11b72f8ebf619bb79480521953cdefe24c20	514965	czi-zstd0, channel 0 (16-bit gray), libzstd 1.5.7 level 19
+tiff-l3/bif-bif_000219-x0000-y0000.zst	63ffeb962732803b00d52bec52f43845fbe5f62949f30368c3adcc8007478760	298242	bif/bif_000219.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_000219-x0000-y0512.zst	d07d6e2117d6804ba1fd91b2e993f5043033bde1a06254cbf833692a6ce1a192	300862	bif/bif_000219.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_000321-x0000-y0000.zst	b4038feebe0b90ef25dc1172716f63c6bd65aa7ec2dd7fd8de78ac445aaea257	431006	bif/bif_000321.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_000321-x0000-y0512.zst	0c162565fe2fbc018d308a0763e8c70c272ffecbe5cec2af604f8e0bc1f1bd61	468528	bif/bif_000321.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001123-x0000-y0000.zst	5410d56d31d31f8abf8743463a4eaaebf14c01dc0075402a959c4cbcffc55439	364911	bif/bif_001123.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001123-x0000-y0512.zst	0a4b246a7d569b48f50e2232dd1f0a87d6d00a8067ef800044edb546dbd9bc25	363823	bif/bif_001123.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001183-x0000-y0000.zst	4d3c7a0c8d91100a0b60941917775f7f5379d406c49c375841c8f542c765ed11	457987	bif/bif_001183.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001183-x0000-y0512.zst	2b93a01a9829daa42c469e37650847f1ce508c29708229e4c449b0dbf8c35929	453185	bif/bif_001183.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001311-x0000-y0000.zst	d9c8c893a6c96cb1f9f2863ba6bfadd385f0aadad608d3fb8df5a6f567002faf	396463	bif/bif_001311.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001311-x0000-y0512.zst	94c7230dc0b1869c86bb6f621c95eb5e0ede8636c4411a934116d5879ef18126	409456	bif/bif_001311.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001313-x0512-y0000.zst	ef9d8c2ab06d7d9541f9541dd19a8e41844e33175fea0675fd29a2ce7ad334e3	394981	bif/bif_001313.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_001313-x0512-y0512.zst	b3d3016a8e1212b46e373a90429f7d57a0bf99b1a1ab1eaeacee61ff5c43f52d	396909	bif/bif_001313.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002210-x0512-y0000.zst	3a66b83294e8c6271de66dc9038efdc389eb999b5c09cfe49afaf472459a8da4	462456	bif/bif_002210.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002210-x0512-y0512.zst	f0c17e6ee0b83901dbffd2416ce936ef5a3cd05c58c8e1ff9754c5ee5978e7e5	448823	bif/bif_002210.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002446-x0512-y0000.zst	cc47268fd60369a70094a62cee8363a26d06c688672846c275ca268a82c2f5d4	503298	bif/bif_002446.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002446-x0512-y0512.zst	ba2d5f2c4fab48cd1d2648cf130b23a5f42f8a1573d2fbd48d046cf6303b51cb	485436	bif/bif_002446.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002555-x0512-y0000.zst	d8a34c0a322395aca82466a1f429abaa1394bb3cfa699674e50d6bcf47eaaeb6	482003	bif/bif_002555.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002555-x0512-y0512.zst	592dcada827395fc8523ccc6ab626e30238fc38ba78f029ceb982bcb467c187c	598610	bif/bif_002555.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002590-x0512-y0000.zst	b1ad08e05ca5892aed33acc93c00dc2fd9374854ef88ff4370c856f02f2ee093	514552	bif/bif_002590.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002841-x0000-y0000.zst	628f76ca66641224ca1f0451205eb92979ff4543f49fe31c40be7019028a09af	445523	bif/bif_002841.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002841-x0000-y0512.zst	2429015bec84bab6e41986e4965e631a81ef543d4725fd307ec8b30df593b898	447660	bif/bif_002841.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002915-x0000-y0000.zst	43cc043ee5f95763a73f5d862e7ee513ac253ce195f16b844a1be9b8e01a415f	395470	bif/bif_002915.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_002915-x0000-y0512.zst	501788b3a5658d71d93d90c3f4c5fc0e8d4f60ef3e3e5dddf196b1d600827959	387639	bif/bif_002915.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003064-x0000-y0000.zst	6146c01014f389ab5fc5800b4f52faae5d1f9d1c12e61e9e84cf7343cdb97da5	486976	bif/bif_003064.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003064-x0000-y0512.zst	ac9d0b69a14a51138a4dc8f82c73014c8dfdba19ba5606f37288e24f3ede6797	606894	bif/bif_003064.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003172-x0000-y0000.zst	996952e34f7b2d92a7bdaf7b97df9844d00e510df353e5b1771eba1edfd0a369	617577	bif/bif_003172.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003172-x0000-y0512.zst	97846bded11e64178057232d126ac1641a1abfb3a3806d170003b6e1e9a99847	624863	bif/bif_003172.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003212-x0000-y0000.zst	de52d9392807d0a8f2eb52df335e955e1e598fc0e3a82afc801e5b8fca8f3640	408808	bif/bif_003212.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003212-x0512-y0512.zst	75c61018eeb5a9b1890288799f995ff3a6811235fbb596cf7da2a0bd9ac98afc	423633	bif/bif_003212.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003750-x0512-y0000.zst	914bf47790d42145fb4ccb3ba952da862f09c68e56b9e67f256dae7f2c8a4474	362023	bif/bif_003750.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_003750-x0512-y0512.zst	cbf7140a25b884f20c47f94663d34062f91aa89c563a987898b41fe14a787d04	362188	bif/bif_003750.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004078-x0512-y0000.zst	7442cd613cdf2c55b234b3797490cd230d0cef96641fc433c96b8a2a1dbb1459	569803	bif/bif_004078.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004078-x0512-y0512.zst	87b14ca07dacb598554981f2c89f02db508d78b8a30f2c6bf74f2d095b204dc4	621277	bif/bif_004078.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004919-x0512-y0000.zst	b796737c49700e8c6a98f23d03f29c5b6f903c91229894969188bd42d5bfbf95	396639	bif/bif_004919.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004919-x0512-y0512.zst	a06b0de3b2ffff38d152125319efe8109464cbb8b8ea7007f95281220e7e5dad	399567	bif/bif_004919.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004921-x0512-y0000.zst	31be178e7ecfecf401ba2bdb5d956fd45a7c2a31f3b747772f1127aded8350a5	402714	bif/bif_004921.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004921-x0512-y0512.zst	5f810b674e9e1a85dc3a8819ec028ccf8d07200c950d14aa8daf7951c752cb63	413173	bif/bif_004921.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_004972-x0000-y0512.zst	ccd1b6b9205f69538f0b48266050f389a595d0b8e3acf9a9c99d52a6d6042754	508651	bif/bif_004972.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005499-x0000-y0000.zst	ea8d922fb494fc164d145412c1b34e4e1dac6de34361d112b84ab545c4d6f6ca	362720	bif/bif_005499.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005499-x0000-y0512.zst	33278e75cb73e53706801956d4b77d3dc8fd637f307b3abd3a23cf846afe1a14	363872	bif/bif_005499.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005561-x0000-y0000.zst	b1755365cfc75cb9605560a6e552190b0276334602c26c7f0060fdb2b2b43b9a	500629	bif/bif_005561.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005561-x0000-y0512.zst	484a4ff0ed1644306d2ca67305b5d5700e32feb80eb1297d1a1988d8d280cd35	384875	bif/bif_005561.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005658-x0000-y0000.zst	08dcbb92faaedefa3c6c949fc189d95393fecf73b1d8f4907a13d3cf55eaf895	386316	bif/bif_005658.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_005658-x0000-y0512.zst	dac5e979385cfe35bbcce177207a5ed2a8ec59056a7af45dd02e8c9dfe6894c2	384613	bif/bif_005658.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_006286-x0000-y0000.zst	ea8550f7f26de3b7b0b0e279b8ad7bc6b0872880b1ef3b00c54c5a87a518255d	389812	bif/bif_006286.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_006286-x0000-y0512.zst	9d01ac62836e610eceacde1eb080ad09d612d6158167c0b20d38c881720e3aa3	392870	bif/bif_006286.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_006833-x0512-y0000.zst	eb6c0f9b258acf293eb50a4d8d3f57993bd889a9c27122d2dfbbcb2b0fc7bd4f	686223	bif/bif_006833.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_006833-x0512-y0512.zst	43f448bef25a111ec81509ea5bf7071589641d390c3258b5ca3b50f8feb20cc7	674482	bif/bif_006833.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007069-x0512-y0000.zst	240513d43a94ab0e601cda9b31785b818d0cefd70aad3d7a796e52c2f146d660	489892	bif/bif_007069.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007069-x0512-y0512.zst	d41f31bcfcf2c93a7717ea0ea65d381b01a9e79a9ed7f5e3fb8bca3be049a7e7	380080	bif/bif_007069.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007076-x0512-y0000.zst	db1d8184d010088c535396ca35c9cabbd9cff3b8a97bffc26248e6841968da28	363540	bif/bif_007076.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007076-x0512-y0512.zst	558646804a8f064245df289d3b4e2e31eb609482f5d1310800414bad8d003950	364699	bif/bif_007076.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007373-x0512-y0000.zst	ef2e30bec317d39c6a79622a87106a5f81e096cf515eff6c9ced9a85076d92af	363005	bif/bif_007373.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007373-x0512-y0512.zst	b8e60128d37134358376bb85a65c18a3626854ce134008eb65993724573cfff9	365237	bif/bif_007373.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/bif-bif_007481-x0512-y0000.zst	f340be054648acaf28c23be1ad1deccee2946887180e2ff4e35a3fbbff0c0b9e	362725	bif/bif_007481.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00018_03-x0000-y0000.zst	d2dc67ae6447f311dab6cfbffb3d621f31a6b4d98429e32f9c21bee8ac1948a6	38666	ndpi/ndpi_00018_03.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00018_03-x2048-y0000.zst	f47ae4a7d3ce0366439acd396b9fe0bb283a421e6d077f42f250d028fd031d10	26086	ndpi/ndpi_00018_03.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00351_18-x0000-y0000.zst	cc36a7061e6e3924177e8be45326dfd3fc6efaeb90ef35b58e0cf14dd9620852	15480	ndpi/ndpi_00351_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00351_18-x2048-y0000.zst	3a47eb5eee4907f05fd5eb0686611ac059279e8d89d1a93944957fcddee8d054	16089	ndpi/ndpi_00351_18.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00758_24-x0000-y0000.zst	12614548a4c23a55fdf95a07d8755d789046d4d846467a0b0b97e4e7016f170c	16301	ndpi/ndpi_00758_24.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_00758_24-x2048-y0000.zst	cbf116fe8fce08e8f596803d6c88ec43b4cf1e0ec8b39a45c25b22b31be5c2fa	15834	ndpi/ndpi_00758_24.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_01051_06-x0000-y0000.zst	2c068f8b030485ac823cdb57571de89511e319b97a32ace296638027e0444fb2	49683	ndpi/ndpi_01051_06.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_01051_06-x2048-y0000.zst	03e5e27de58a02602f74f551e068adaf0113f8ff8c3e74c113c31e3062178de3	48357	ndpi/ndpi_01051_06.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_01597_04-x0000-y0000.zst	702e16128595d3773922a1ff0dfa6d6bd2717d5eb20a62ff98b4e6a241e06570	28605	ndpi/ndpi_01597_04.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_01597_04-x2048-y0000.zst	b663b88e3680975db6522af3cff1399d467628852bd8d7f19245929ac90bb5f6	42267	ndpi/ndpi_01597_04.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_02050_11-x0000-y0000.zst	6c81e738ce2b9580558ce650d6c568e8353a4eebb5bcf5faa42892c59ed99950	41519	ndpi/ndpi_02050_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_02050_11-x2048-y0000.zst	eab03b5e64a5afa0da8930269578d6ecc775890b0dd8cca74a9260d2e7d16998	60805	ndpi/ndpi_02050_11.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03042_17-x0000-y0000.zst	219af36433b3b80c65109db1f343f00bd23c1ee901364aded7683d948539456b	170084	ndpi/ndpi_03042_17.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03042_17-x2048-y0000.zst	74b39061d3fe77e14588ed46c212524f6d2516079a04e3015f903011d70fe563	177787	ndpi/ndpi_03042_17.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03693_19-x0000-y0000.zst	273432345f3d3f006c254853290d95314eddf555c7ae58a97717f66e62364b2e	178542	ndpi/ndpi_03693_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03693_19-x2048-y0000.zst	3afc0b28787d9bd6d265c251f5cf0a8ed3f37c6eeaf07856a5f7b0a75451620a	184059	ndpi/ndpi_03693_19.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03745_28-x0000-y0000.zst	bc8bdfb23f9645737eb24c38f8fc227b4d4ad1f3fa17157320e7ebf88fa02d5c	29120	ndpi/ndpi_03745_28.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_03745_28-x2048-y0000.zst	e5cba07e8a2b21cc65d928c3b2bfbc8e51f253a77e1a199799bb5f0688f369d4	31769	ndpi/ndpi_03745_28.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05087_11-x0000-y0000.zst	c7e8105554cb3ba134a5108cefffd946f725e8464e2d2c723b1cf21943c7c8eb	167865	ndpi/ndpi_05087_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05087_11-x2048-y0000.zst	a9fcb879e32fede3a8f75d891e9510c333e70225115dc0ed7b587f042b5dd25b	22520	ndpi/ndpi_05087_11.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05160_12-x0000-y0000.zst	f4feeaa4b3388a3d021b4b0b069b39b30665691d392bea1911780fb54014d3df	89556	ndpi/ndpi_05160_12.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05160_12-x2048-y0000.zst	1a2b7246864546e25c5bbbd85d87eaad816b74bd214e935f9393a49310c4d732	63711	ndpi/ndpi_05160_12.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05522_08-x0000-y0000.zst	d3767e45b5760e1266d9359eec004d884957669416f1281f7aa44f817b2e56fd	82192	ndpi/ndpi_05522_08.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_05522_08-x2048-y0000.zst	5ec754dfb50c2dcd880ba81b2ed51f40f554a379a2b38fdb8d6c006c646c54ac	58287	ndpi/ndpi_05522_08.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06022_07-x0000-y0000.zst	075e94a9274318af08e61356416dfc5d7e956148bbbd6d56a9122bd80ea16fc7	32807	ndpi/ndpi_06022_07.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06022_07-x2048-y0000.zst	a6a5cf4681f5923df2bd7f4311ae325bae66a5329a169c4f9f20663ac4ce8ee7	59576	ndpi/ndpi_06022_07.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06708_15-x0000-y0000.zst	dfb7d7d1872a9cafecf03b6ed907e2efc5c6d7cbd6399be2d920860283017116	193548	ndpi/ndpi_06708_15.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06708_15-x2048-y0000.zst	7d1a01058bf04f39c72b628785a1d53700aa1fdcedaa175694a2c933644bc927	181579	ndpi/ndpi_06708_15.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06806_10-x0000-y0000.zst	cc3e8b1dec2f9b74631c1578722e248b547c0f819a7eecdf6b9311da6674e9fe	42644	ndpi/ndpi_06806_10.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_06806_10-x2048-y0000.zst	7d70cf01c6c1366981aa1d6a2a456a1c257df275751d9554b4d98137d228666b	171516	ndpi/ndpi_06806_10.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_07639_24-x0000-y0000.zst	c9e6a179b12035a6a89b02781bbe14a9ab257e969e03e6926cbbba1444f951f0	62813	ndpi/ndpi_07639_24.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_07639_24-x2048-y0000.zst	ef1f2679cc213f17c90fddd08634650daad137f9d19a7dac42f68c3a7be3756d	74598	ndpi/ndpi_07639_24.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08054_09-x0000-y0000.zst	6c6ecd2c2a45a357ee39fbb9554c9061f942b554b1d1ce3da1cde2d826d21c7d	40161	ndpi/ndpi_08054_09.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08054_09-x2048-y0000.zst	9aa16ba53bbba9183c99c04782ab80bb8968f66cf69bb86a31b388b61b37c869	172211	ndpi/ndpi_08054_09.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08173_14-x0000-y0000.zst	4bfc4aa467c657b93b8392779ee24e1d814bc81ddcea279ca0efd412ad52f50d	29801	ndpi/ndpi_08173_14.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08173_14-x2048-y0000.zst	5d56b8ddd7d887d733e70217d80c028cfaae7d3595a0b98a7381787d80301248	163768	ndpi/ndpi_08173_14.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08326_10-x0000-y0000.zst	01f574e89fca86a8236307886a328ce11d5c58d943bd35bcd96ba6a6090ed613	73311	ndpi/ndpi_08326_10.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08326_10-x2048-y0000.zst	3d5b174fa8c67d9a40611af93b7689631970f13ff2c478c88f86bb21e49ecf3a	20548	ndpi/ndpi_08326_10.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08969_04-x0000-y0000.zst	e6f6321fd7aea82c8e9759483d9401cd635fc7e4e6807fb526688ee30ff77ee9	44671	ndpi/ndpi_08969_04.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_08969_04-x2048-y0000.zst	227f6d73c4f30ee13f3fe5b930584aa4e45f03820042845e068ce4247c2e7099	20256	ndpi/ndpi_08969_04.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_09628_07-x0000-y0000.zst	2652d01396ad974598e215865e30eedab1e55813dc268f6eb540be213151c0f3	24060	ndpi/ndpi_09628_07.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_09628_07-x2048-y0000.zst	e7002c76569223d9372b93e81307e7f10660e3dd61f48a75a36787646b3bfef6	23162	ndpi/ndpi_09628_07.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10050_18-x0000-y0000.zst	3af9d273ffdbbae68283de61084af58d505f1c84f1551c7fff40f754693670a2	53723	ndpi/ndpi_10050_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10050_18-x2048-y0000.zst	1c0d001c5d9f060ee8222879939dbdfc1b04a7fc78d8b0c72e0991f26b7018f3	170873	ndpi/ndpi_10050_18.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10085_08-x0000-y0000.zst	047792997ff2449d0f6670e478f750111405e07d45fa67483d8680fec0702e1f	25646	ndpi/ndpi_10085_08.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10085_08-x2048-y0000.zst	465992472be34cae3593a95a288c9e1741fe2c33dbf0e8a27d575f7f380514aa	24133	ndpi/ndpi_10085_08.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10689_17-x0000-y0000.zst	aaf0a26aab5ad408d0e615784bdfd6bd046d90b2666b6b9569547b1f4c5ac809	70271	ndpi/ndpi_10689_17.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10689_17-x2048-y0000.zst	152233c8dbbdf654367ca75c3044edfc7b333b048d9396e5c917203591c1aa8d	30737	ndpi/ndpi_10689_17.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10798_06-x0000-y0000.zst	62b01c27e117f538fcfd04efab002d893e7bad0b33a383dafadfbcf14aa87fe5	23035	ndpi/ndpi_10798_06.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_10798_06-x2048-y0000.zst	e1175e4980871eb649c18bfc7790e1ce8e75c50c0f38689cae76a0082d7a5c55	22287	ndpi/ndpi_10798_06.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_11336_00-x0000-y0000.zst	fb0fd464fc880a48756a9d9c5efa1abf4fc009a08a9842feecdb5707fec65a3c	30039	ndpi/ndpi_11336_00.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_11336_00-x2048-y0000.zst	2a324e4de617a796d70b9caf7b04a53a24e790aab6acabc12de0394e2f32461e	40096	ndpi/ndpi_11336_00.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_11589_21-x0000-y0000.zst	a772dea9c0f64f59faad917e19639959c56925e2a94d22c1dc0597726fca3c73	22008	ndpi/ndpi_11589_21.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_11589_21-x2048-y0000.zst	31cf8c0d8529de82b4c9bc6bcf404535ea658d5861eccb2e0ead15b911f3bfc8	20848	ndpi/ndpi_11589_21.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_12364_03-x0000-y0000.zst	dc04216f6e81a1dcc2933671348aaa3fcec81a16b660e7afadf8e8d254e1ec3e	27270	ndpi/ndpi_12364_03.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_12364_03-x2048-y0000.zst	d088bee2cd8d0aa7b5f96df8bf2a4786c0ddcd22c61323519d4a4aa024dddac6	24942	ndpi/ndpi_12364_03.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_12793_12-x0000-y0000.zst	0f4b0c8a7bbec2df0e3eaf8374acb206d4ccc57bbc6bba7926c157cca78cf696	27101	ndpi/ndpi_12793_12.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_12793_12-x2048-y0000.zst	e3c6bf8c6c2539b7f7a4d7973373d80a31d2d296c96dfc4f3868acd69ef6f353	24710	ndpi/ndpi_12793_12.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_13554_19-x0000-y0000.zst	f2db069236b81316e73bee9a93ecefd68cf0092ce5509d5faee80de3cdef577e	39514	ndpi/ndpi_13554_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/ndpi-ndpi_13554_19-x2048-y0000.zst	54177c239402590c4dae5215f29577c8de77bd346203959e82eff51b6c9e9f89	35028	ndpi/ndpi_13554_19.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_000766.zst	2a9a6b2f0f8175483d9e7558110c9cbc68d5c3dce062ad80ff8b685c60b2c564	279691	philips/philips_000766.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_000956.zst	b2a331a65af629903402de54fd4c45d22a494a6a4ebd1bc12cfd08f0cc77e4d1	275133	philips/philips_000956.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_001877.zst	238e5cf23e10521e5890a165fd7562fe893ef63f8980fdc2aaad2166156b47bd	267994	philips/philips_001877.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_002169.zst	7ad7e01a282fa5a3851bb55b60fe7a8bd4ca60d98a2a7f6be77e647ba0e5c2f2	319824	philips/philips_002169.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_003113.zst	6231518998eea69eb1e44d3b77e23b467a630130ee21f90878bbfc8fc921a7f1	255865	philips/philips_003113.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_003686.zst	3c556097ffc79fdbbb53b3dee428c195b1af7f8521de6cfec6961a62b389610b	170825	philips/philips_003686.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_003800.zst	c755cc40499299cad2c0f706969092336cd248d4f01ce98003d3c4acc531196d	246528	philips/philips_003800.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_003948.zst	0a13f8a9ca5445584d869d4119de7e0d884d4269025850566a6aacccec2a21a0	267923	philips/philips_003948.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_026426.zst	c150db5ba54765b9074a03e81173e3fc5e8e1d6f9015c32752687e8e218205ca	320967	philips/philips_026426.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_027943.zst	eba90393b90af536c2301e9575bb5ed4d3412d61cb2cb885f992324613611227	369189	philips/philips_027943.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_042959.zst	b648e205e17975e1269dae3c9029b9fefd9cf00714a4ed1ae95c38548b36724a	360463	philips/philips_042959.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_052631.zst	63874e4b7a14a47fddb5545917be3c1f687cea6800e04414f33a2044ef8ef995	57634	philips/philips_052631.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_055312.zst	31d35f623dc2d1df4009eff75c0535009deff264dc456d8a19ca2e6a1d8d356f	214097	philips/philips_055312.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/philips-philips_079885.zst	fd426816304fec60a1432807aeb86e91a67254b64a863426c6da85987ddc6a25	236520	philips/philips_079885.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_004032.zst	42deecf3b037a58c5d4669f1bbc6c97384ec280a9dca9140c08a5ac1910fabd0	169314	svs/svs_004032.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_004333.zst	4e8063b3d40b8b72aaeff25b08059c66fd30166d47a2313470a71c8ff989362f	137971	svs/svs_004333.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_005245.zst	a533be0ca145cc0b0e3963d677a9900abb73bd2ebdfad890006f1f3d4776a771	158334	svs/svs_005245.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_006159.zst	4d68c5dcfc8d57547c9749d223b1b4f6307cfeb5880e241e4715e8b679fc729e	120396	svs/svs_006159.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_007049.zst	de3db5903b49213bf06f33c2ecc0881d5001dec77b487e05b5f78f9376363042	112825	svs/svs_007049.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_007851.zst	2c241674abc29192d12d9a6542e6b0b4470b36b0d7a14f06473bed550abbaef6	167122	svs/svs_007851.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_007962.zst	d8ecf41b1a1f02f166bc20106a2a24eceeed183a5bd1c2a9dc0cad86dc1d306d	138677	svs/svs_007962.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_008015.zst	67df758a36c96eefd6bad0d6c30d684b03be8a48be71e57129ef79e1f557fb0d	53765	svs/svs_008015.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_008917.zst	3dbd490eeebed91029b2d31a1c1d73da4b7c830aaf465616c95a95a4d5207f32	56009	svs/svs_008917.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_009361.zst	8f71be8f419bff88abbbe06aaf1d23ab532b5d15d964b97e06c465f945006366	144157	svs/svs_009361.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_009808.zst	b9e8fb751dc1ad901eeacc456767ecd9758160b141e230377932ef151225a74e	126869	svs/svs_009808.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_009823.zst	48a5314536723df9586eb54a393ccce2faa1beb1702bafa5b43beb0b5f798085	137276	svs/svs_009823.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_009848.zst	c3db480df7cffca856164c76fc8cebec725f47d06e2ef82db48e712e24673bca	117555	svs/svs_009848.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010287.zst	11c94e712e4cca730ac53903097bdfb398ab1c615869e38644a167e9f3755f83	121557	svs/svs_010287.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010596.zst	adbda29132a747d0ee0bb9337b2c3dbe795c0ae15ff8304e54cf7ef57180c3fa	143840	svs/svs_010596.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010625.zst	a07b0e652e9731b2bf2afba9a572800ddfc759a2590be6bbc42218754f6c2927	16356	svs/svs_010625.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010728.zst	a35f7ca20e2b63df1f7edcbc88fba25f0981de8c796fb5ccd7b2b7f26e9cb267	47515	svs/svs_010728.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010735.zst	31cd63bf73f3735b6bbc50fcf230d088936bbf83440fdbdc673d63bd33465108	86146	svs/svs_010735.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_010916.zst	f3bcd8fd2ad44d5b079a70f039e947af451a70be8bfe49a8bd9aa15471d5fc72	150449	svs/svs_010916.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_011655.zst	7389bc563a690843210192aaedd7cb4ca22e77a3df6c1abe31381be8fc9062c9	54314	svs/svs_011655.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_011664.zst	0f3a8e7be4e3e9bd63efdddee9b3c09dcc70a6855752de9c2cd144ade034fbb5	54733	svs/svs_011664.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_012114.zst	1404dcc5ea888a998647b03a15c5550a8ea99c526ec827aa9cfaa65f82859187	119479	svs/svs_012114.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_012242.zst	7a419dae5bddcb0196e821091cd5083fc7e8f13645d232e5d50e1d38338e5fbf	66029	svs/svs_012242.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_012449.zst	e1a40548e1e36cbd3adb547e8bbae085f127912833ef9c882f1eb97d2b11825c	36961	svs/svs_012449.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_012691.zst	17c679018d7c9737ceb52f3d435548dec89e091e11a4928e740322c9169235a2	14028	svs/svs_012691.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_013320.zst	4688d296da9068edf20959a8d6d52c88f923c54c3e7df5078565a2c35890dfcf	140559	svs/svs_013320.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_013481.zst	d7d135456fd7b7b7f3d700116ca21cfec9c493b65386b26b38596ea990ab5f63	66922	svs/svs_013481.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_013662.zst	d6db6921ff0d9be3feae915d6cf96565a4ecae3dfc8e247a324d8a8db42d5585	59494	svs/svs_013662.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_013667.zst	a8b4a662a2c01200fce0fe4f929acf37cfce394f00ce21a7d8d281b75278fdd7	57008	svs/svs_013667.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_014113.zst	9876bacab82331f5bd58e5136295d8c146f794dda1f202f1cf09451f327b64bd	74547	svs/svs_014113.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_014394.zst	cebf7b86838d282a6fb390d5d192ef4917c82c66f09410ca059a0fc2e1c0ec38	92077	svs/svs_014394.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_014556.zst	3feb196f956ba558265e17a141d4de1a7337184d67abb67e2346d672f815394e	53394	svs/svs_014556.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_015015.zst	a34e5760d4442ec05444673bdc1382a2d3a5600cb3ff60852cdd56d403400081	154213	svs/svs_015015.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_015224.zst	243a16ec60c6e938ed94d97586234c0c9ec285186f2d7bf1efa058f39e147625	12604	svs/svs_015224.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_015447.zst	34e9ca750f56425ceba97d73c5e7542ccf48bd8787d3e9d34a4a834e164ec746	142817	svs/svs_015447.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_015942.zst	4ebde7779c3d189ec199a0199be69a028d0385a6e6a7911b5010577c0c6041c1	173651	svs/svs_015942.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_016983.zst	2bf07f0171144d9a9adc7171fa266a6eeb2a6b1006f4dd55653d779e8571506b	81548	svs/svs_016983.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_017035.zst	9dae4e3803a846974f0c9126cfdec77900506f2c115bd739f37b6c43e7643a0d	162416	svs/svs_017035.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_018194.zst	d63b7a975219967bf74cd4a9826caa27993933d78b3c1173dea2e18fdf736bc2	80047	svs/svs_018194.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_019156.zst	aa7ceeea756a397d6b30c7eeae04738d7c0e661bf22e09267e7b5fc752f87f4f	176942	svs/svs_019156.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_019571.zst	cc1a1fb8b8b95c9bd7244695f30e2ebba209232e089251458de0baf2810899c0	162298	svs/svs_019571.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_019747.zst	7bcb72b440f3b84cf28c0b5cb3eee0cebcb190c3e645925fc942a3ae9db1c923	174568	svs/svs_019747.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_020240.zst	922e87b14970cce23c35fb27d52fa5d1750acc69e8fc100f352f9658ca037114	90086	svs/svs_020240.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_020527.zst	8a744d03e4560b420f882cc19889c472b499698f60d2c73a9d93d3836acdf57a	109694	svs/svs_020527.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_021105.zst	06274802d87818cea90a1227afa7c6c3e216aae23edc39a81d1e92fb88c684c5	137709	svs/svs_021105.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_021296.zst	b14c2944240e65323d6d7871d5dd875690c9f0c4bfe8984956fe05e50a4437f3	174649	svs/svs_021296.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_021595.zst	f358c7f4c6ba811f65aaabbbec606dfcbdf0c2b31f621f4dfb95e310750589e1	171044	svs/svs_021595.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_021619.zst	7490755956bb6249fb6c1a3fd98286652f0640e2db19e7585601ca4aec299fb2	139699	svs/svs_021619.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_022349.zst	3687e2ff418b462dc08b04778fa839ae2ac0befdaf86ec225b939272125ebdb0	157089	svs/svs_022349.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_022614.zst	811c14e93a41bdd358f9f84d813643d1b176196cf649066b20e7eaa2fe82cbe9	126773	svs/svs_022614.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_023258.zst	75312be0c94dc06512204927690ce59f8fe2e04dfc0f39122f653f1a433a3b1c	110499	svs/svs_023258.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_023520.zst	8d22dfa8e1cbf8a155ee582b56573dcb4116597f27e2346876bae00e834df120	151545	svs/svs_023520.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_023873.zst	cb3ee0a64bb2f6802de51cbf4476b0dc9ec6977e69d0558549feb25ae31e1433	65618	svs/svs_023873.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_024144.zst	5a0638d804dd72647fa2d055fb1e2d95338cc96942bf057be4e6513669bbe4d8	61085	svs/svs_024144.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_024162.zst	84a0446563f5561f6c2854b535010a2f2b1a213d5cc929225769d45d2e104aa3	61943	svs/svs_024162.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_024363.zst	f82fc01524d83f51af88da557231e4f5c1b7fc6937eb3febc9f1bfdf181593dc	58438	svs/svs_024363.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_024439.zst	4a347ea946717f0c6a6b61641336f8d1a935b740651065dcc6d8942fe639b28b	99693	svs/svs_024439.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_025113.zst	20724e105e062e86166b76acd8082480c0be360d300bde3c6dc6aae03325815a	100323	svs/svs_025113.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_025524.zst	27a2452508c012a7af1bad5f28b42fddbf70a3af7741ee8ba7cd37e73bfb4b3d	161084	svs/svs_025524.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_025871.zst	0e4dc0afb1437e285425150d1f81dce22b6035b99ae817d779b93b4baa355ffa	133646	svs/svs_025871.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_026014.zst	faa6258a08b7328ace7d8912762e693cdd49a0aea341697b74367da4f50ff2a2	151132	svs/svs_026014.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_026616.zst	d05dbb0a1c1f1dce6224cada07bb5eecf17c402915b326128fff906c8daf0fcc	160655	svs/svs_026616.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_026878.zst	0adf59724f1754435f2cc66baf494ac42477284c9855c62d0f231f8b493e15f8	91155	svs/svs_026878.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_027228.zst	b96a2cfcfbfda9aa592bfa5380b9d47f524cf6368639c8c9d415f4abdc6952a1	67143	svs/svs_027228.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_027363.zst	ecf58a203978e604374db9644942956fd8766915983221f0d98900ea048d2377	126643	svs/svs_027363.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_027975.zst	cd089a678774664252904874ac51e0273a2c095d0a3a62f7bd9cbc024ddd7fb3	117658	svs/svs_027975.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_028421.zst	c7fcee893af2cea1bf9e69043d9aeae11ff7381c5d885e67a04292abcfe295cb	127953	svs/svs_028421.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_029200.zst	b79f0ac1c104ff9cf79b67f8d77f0010594623b2ed60cd0952c516f30910c4d7	152684	svs/svs_029200.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_029848.zst	e9ee13c07f0949bbc854f9f42cfb4fac6e595e514d9ae865b63ad7590fc450f9	175050	svs/svs_029848.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3/svs-svs_032276.zst	eecc46cb1cadc5579e62fb7e0dc77747a1c8959ad1c7dd83fa36bd07697fba6f	38806	svs/svs_032276.jpg, 8-bit RGB, as libtiff writes it, level 3
+tiff-l3-checksum/bif-bif_000321-x0000-y0000.zst	9021c04bcbd49e4a577415cbc3c31a7162997ea4aae6a184c01e795cee2b9737	431010	bif/bif_000321.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_001183-x0000-y0000.zst	8a2e04ee8f6c94be019f1650b394c0661b415a9212d4b359e41b2cf31d3d1ffa	457991	bif/bif_001183.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_001313-x0512-y0000.zst	6c2f51e6d96563756bd307a729fc9d2fcdbd521d6e40bb06a0396f98ba6ad865	394985	bif/bif_001313.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_002446-x0512-y0000.zst	795609cd6606686f2c567fb4b3c889b1c80dd7118712aadaa339579f6a4c7689	503302	bif/bif_002446.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_002590-x0512-y0000.zst	81d83c831749531eb34d80cbed58d59de885728dde706c48a1db2360c68171a9	514556	bif/bif_002590.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_002915-x0000-y0512.zst	ecdb9876237248a41faf17033fc5d6c7ecbf1ccbf9755fb02546a2a41fe68ff2	387643	bif/bif_002915.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_003172-x0000-y0512.zst	192c1850277e4d4f4b260c08c1221c81659c9d8c36ceec682561f64a8fb2e9a8	624867	bif/bif_003172.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_003750-x0512-y0512.zst	9aac086bb3dd3ff27002003f324b0bf4523dd80533966f41c7e8a67f6d65a34b	362192	bif/bif_003750.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_004919-x0512-y0512.zst	d9c079c13825ea8cbd1ca77e6f79ab10a83608026e7b044f10ea0d97ee808811	399571	bif/bif_004919.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_005499-x0000-y0000.zst	87dd3411f694fcdfc262bd42269d52da456be1936eeeab1a88dabf596a4e04ec	362724	bif/bif_005499.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_005658-x0000-y0000.zst	fee034cff110477d521f470c9e62cd2f486d6ce09beac29c83a8defda176458d	386320	bif/bif_005658.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_006833-x0512-y0000.zst	252ad85f10859db93438493a2de012065e6dbe28089ea72f35650c499bf53e26	686227	bif/bif_006833.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_007076-x0512-y0000.zst	127a77b3f453b2642df5a662d82f1ba39aa9a57c6e4f404b37a07df7cb0c6870	363544	bif/bif_007076.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/bif-bif_007481-x0512-y0000.zst	6b87d42b994d6f4648454010c96cdae692352e9658c88210c39e1efd5618f604	362729	bif/bif_007481.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_00351_18-x0000-y0000.zst	f838ab259e4678bd50cccae7aa24297e3c97d813917127a95227c4e9b629a853	15484	ndpi/ndpi_00351_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_01051_06-x0000-y0000.zst	f0175f5a5aca1990470ba0c528820885c205034c44d27449d5c722aed547c897	49687	ndpi/ndpi_01051_06.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_02050_11-x0000-y0000.zst	f04833a63e554b514aeb23b027cab789c0ef9d0ecac3fa3b28287a9b0f2e0690	41523	ndpi/ndpi_02050_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_03693_19-x0000-y0000.zst	57635427e81b7624041109e840f66338d6afddfe5ed0b05800fb084e7c1c0723	178546	ndpi/ndpi_03693_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_05087_11-x0000-y0000.zst	e1e24624b9f3e3777b6690c4e75053c7a85ddd8b113c3b89d738266e454c0e36	167869	ndpi/ndpi_05087_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_05522_08-x0000-y0000.zst	f8fcd2ed9f391f9dad7202e0da883a645043667b4b9ef44d34c72d50ce97acbc	82196	ndpi/ndpi_05522_08.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_06708_15-x0000-y0000.zst	42df9b7796e5fb48ec5aa66018fbb82676e4f2c1287e2fd41e1e061d448ddef0	193552	ndpi/ndpi_06708_15.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_07639_24-x0000-y0000.zst	9a276d1c7f80337e067ca6178917748cbb5801b85db4f16f3582e4ee7a89aee7	62817	ndpi/ndpi_07639_24.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_08173_14-x0000-y0000.zst	007bda1d6ef0aff756be9675baaea28cf9248f9fb2f0c8166d379a37f4b9b2bc	29805	ndpi/ndpi_08173_14.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_08969_04-x0000-y0000.zst	bf99787640026dbe8aaa6819d5acae497836c4cd7d6737a1e882adbc75e1a485	44675	ndpi/ndpi_08969_04.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_10050_18-x0000-y0000.zst	ff7b39ede779e94e8ea847b5434e94e0c10657c55aeef1f0673b1155109fd8fd	53727	ndpi/ndpi_10050_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_10689_17-x0000-y0000.zst	8cd50e4f6dc8c06a827184e9ab5ead9ca6b4de0f57dffe2290243201485a2922	70275	ndpi/ndpi_10689_17.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_11336_00-x0000-y0000.zst	eb38873ba50f0aeee3a48a1dcdb06c3a08d8282ccaa7c6399604646361ca0278	30043	ndpi/ndpi_11336_00.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_12364_03-x0000-y0000.zst	22bc697a34e3c9affa6063b897c3ec03a3740a33ec556a85581d62136848c2ed	27274	ndpi/ndpi_12364_03.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/ndpi-ndpi_13554_19-x0000-y0000.zst	b0bd44f38bbc99b5fb715585a7e832f668c9197035d0260b9654d8046e80801a	39518	ndpi/ndpi_13554_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/philips-philips_002169.zst	a571fe3609205c0cd7e062f4de49c34016013c1597a1ef44a8ecd2ab07bbd80a	319828	philips/philips_002169.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/philips-philips_003948.zst	422cb8ccc589883f9c39bfac38aff0a13302bbc92ccf6287eb1fd95a7c3783cd	267927	philips/philips_003948.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/philips-philips_052631.zst	41eec8b8e886e5bf25fbf4eeca6e027ee52502b3695d75b6d9d9eace777195ec	57638	philips/philips_052631.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_004032.zst	f0051a07c9fa8f72374905511be44d6c8f498b7c34d231957e47d9a021fb1ba3	169318	svs/svs_004032.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_007049.zst	4e829ecd0b83a6483217bc0407e323e51ad09b85d63afe005f007d33735d081c	112829	svs/svs_007049.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_008917.zst	c21390993f2aa265b183cc2e037fcfc7942b79e70c6d83b700bbd847acd11971	56013	svs/svs_008917.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_009848.zst	9eb7882d0714aba8fbe27c2c0fded2fb64b66c0a7c2c603745a603f1a7f0ee75	117559	svs/svs_009848.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_010728.zst	f7f22f567f0d407503523e11a7a26842b48df5d6a6b32004dae27bcd95819c01	47519	svs/svs_010728.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_011664.zst	86cfa54dc503a4617a863b0ada06952af11a66a0f05fc9396901b7feefe6a72e	54737	svs/svs_011664.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_012691.zst	bbd81f09fe65e2c4900e8dbddacf80e515f6391faa293d1892121a526f3740ea	14032	svs/svs_012691.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_013667.zst	31064e26a5119714588c96d396d774026815412438494b8d90694cd27e9c8198	57012	svs/svs_013667.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_015015.zst	1d462362ca7a4a1fd3760a9021041280ce15ee18570933ec71bbdeec2fae557f	154217	svs/svs_015015.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_016983.zst	349cf1d7283a5931a3df75a0b1b212dccd894d6fc0f3f5a1a7956888c6915a2f	81552	svs/svs_016983.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_019571.zst	020b8d41fa38d0c7d1a3e1405f152bd52b4fc5da558a1b7e74412f093c163580	162302	svs/svs_019571.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_021105.zst	3b36912d2fb3dce267779e4c8ee2a9ba54c7ab54799ffad7c918d8681e99b78b	137713	svs/svs_021105.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_022349.zst	9cc77ce64c6a7a7de24be5570b0def55a3ee61426dbc1711ede52adbd6c749b6	157093	svs/svs_022349.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_023873.zst	669b582f89a9c24aea58514911313b3871fb0f0b8fe987d49b8516fe20e894be	65622	svs/svs_023873.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_024439.zst	31023a8fc0bf815d4137beac5bc3edb746af1f4d4b00cc482b53ce3ae09493b2	99697	svs/svs_024439.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_026014.zst	65ff776257afb6fe788007cc5b862b6fa1bc20df610a8b883b7c2ece5491bb1e	151136	svs/svs_026014.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_027363.zst	66e10c8b855714b87d153b0bee5a78b36bd29c551016892da969af71a6b9250d	126647	svs/svs_027363.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l3-checksum/svs-svs_029848.zst	b0f5f795dab9e44302bd87418f845de4ad1d50d29a95f6bac54fd7532c8e00eb	175054	svs/svs_029848.jpg, 8-bit RGB, as libtiff writes it, level 3, checksum
+tiff-l9/bif-bif_000219-x0000-y0000.zst	5408135888d4e5d2c588dc50a3b7e0ab400113ac4246d82bb2acd86d90870259	277256	bif/bif_000219.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_000219-x0000-y0512.zst	9ddb7ba13d7ca72276484b22101c09cd832dc0c331c42ee4ad319bb4a42b49f0	280337	bif/bif_000219.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_000321-x0000-y0000.zst	edb2233a22f3c075b70f1a8b176dcb11961205e4b7d3c1fe92e9a13d3f163ed5	401521	bif/bif_000321.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_000321-x0000-y0512.zst	7bbccb8a27b94f1b95e300dc84f471a74df9e7af921a9007825fa504f5f673e1	443046	bif/bif_000321.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001123-x0000-y0000.zst	7277c0d70d1ab1395540c1c4dfbc7ec22050905419f1dad5e8529073b978f44a	339692	bif/bif_001123.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001123-x0000-y0512.zst	60478d8624b30e8bbe2411f1e44ffd23da10632b106fb4d5eb0470cbc3387630	338917	bif/bif_001123.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001183-x0000-y0000.zst	677a5a2a1e62b6262f6dddaffcb44b852cb5bac8b1ddb7a0f51b87105c450199	429949	bif/bif_001183.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001183-x0000-y0512.zst	dc7ced03264aa7704f99ba5ec41d6147777e6dd8bdf07ad0366d45c693210961	421414	bif/bif_001183.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001311-x0000-y0000.zst	fd29e2bb44a36f18534e1a73823022ce13fab51487e1e1d60d3bd75b07c0e9e8	369368	bif/bif_001311.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001311-x0000-y0512.zst	9a5ce81c19c943b90a70c9dca86da3c86cac68dc980c1570b8d31f57c5f5c9c3	382136	bif/bif_001311.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001313-x0512-y0000.zst	a5ee231d1b59939aa7f712b3b3be1c1514752450def93ad31e38d4cac9c0fd0d	368096	bif/bif_001313.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_001313-x0512-y0512.zst	3d63edcfb1e3d094ba7cf2fff0db565830c80beb82b7319ef9a011d19580d8b9	369424	bif/bif_001313.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002210-x0512-y0000.zst	cc7d47c02933955a20a9fee18d09ed058f1530dddd9cad8eb9a2783a70df9fca	429526	bif/bif_002210.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002210-x0512-y0512.zst	6cafd7275729c1f37672ace61dd6a3b97dc6281a978e6d684f0743ba699d2b33	416990	bif/bif_002210.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002446-x0512-y0000.zst	7179b96c325d0870732f7422c470f4c2a845bdb06ae3f23135ae03c6570512cf	463118	bif/bif_002446.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002446-x0512-y0512.zst	a7b63e1c83bc0fa5c7399ae16b2a8a80ee1d4b224c6ebc5b5638e00b57489bbd	447676	bif/bif_002446.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002555-x0512-y0000.zst	1a3dc2a3a600550887daef9c45762a79091490c2f0eda88f8480909c58b669af	451614	bif/bif_002555.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002555-x0512-y0512.zst	47fb3960394f80ff655ec9654504d6c041e936b87189fb5b983609e42bb3776a	563665	bif/bif_002555.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002590-x0512-y0000.zst	2e2b049f2c68a4e8cd97ffbee658a6ffa16c615733686dfa5c5b83e4a5a9e099	471662	bif/bif_002590.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002841-x0000-y0000.zst	6ad0d3b5b51033ea94249c0d7105b9c07fb109c16013a01788c59c25f8093161	416948	bif/bif_002841.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002841-x0000-y0512.zst	f4129f96194dc49ea7818d18163ff0c5cb0f68950703974e3365e217426bb048	416590	bif/bif_002841.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002915-x0000-y0000.zst	6c801de1fc14832f69b7818a5139672ca39b27aa74c5197edfcaab9ab67da45d	368368	bif/bif_002915.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_002915-x0000-y0512.zst	24b71e0bc743de28c32a97cf9ad3b9e1901d8d2c9bc98e8005ea3e7cdfe38809	361554	bif/bif_002915.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003064-x0000-y0000.zst	afdcdfa38b61ef2690459de1bac3a7f7a3a5164a96396d087942943f563c3e6d	455365	bif/bif_003064.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003064-x0000-y0512.zst	375abc5f0473638720f862faf4b606af8fe63fe584a518085324986676aabecf	575091	bif/bif_003064.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003172-x0000-y0000.zst	5a52079632177f188f61aeaf601540bafbfc60e0d3fc2af5bc38c2b863695a06	580875	bif/bif_003172.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003172-x0000-y0512.zst	e7e5986baa7d64c293ff246105edd728d0e26b4ac0575e5f0a34301454814282	585502	bif/bif_003172.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003212-x0000-y0000.zst	3d6a00d23ed5c3dcfb6c73e99b1f2d8831dbc7270d339057bcbf2c072e104018	381510	bif/bif_003212.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003212-x0512-y0512.zst	4187caa03f6e06d32ac5d5c63c2a06237b8a8814dd280ea763f1e4a5df2e2dc3	394478	bif/bif_003212.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003750-x0512-y0000.zst	3d92d4d9db6e7b598226efc8c934b29df48699ae8d34156bf5c47322ee768c10	336961	bif/bif_003750.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_003750-x0512-y0512.zst	dc75fc212675a9c2a01b8954db1c21201be41744a46d8611974a8c9ec2c7b7bc	337609	bif/bif_003750.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004078-x0512-y0000.zst	1aaceb383c1e79dd0f550fdbfa5a9b306a98e5cea6563ea4376509b56c88fd92	529978	bif/bif_004078.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004078-x0512-y0512.zst	8dd887a8a92eb28003000735b41c3960a6b03e32870df7157488a7f500941f14	586537	bif/bif_004078.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004919-x0512-y0000.zst	bc51aca980e9d3649e0fe236d64920adb7c799ee40c3598d48c049ca0b7bd14e	369995	bif/bif_004919.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004919-x0512-y0512.zst	bc0cea7e464120fd9789cbdcd870a744048de369009f07d995f981f2fd9ffe65	372739	bif/bif_004919.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004921-x0512-y0000.zst	94eb1135c55f6c29913d7da76130dc0252441bcb83987e6db153d90309f76691	374603	bif/bif_004921.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004921-x0512-y0512.zst	7476d0afd0a7c5b849997be0095c41ad0bc989025ed214a053b087535d744a3e	383829	bif/bif_004921.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_004972-x0000-y0512.zst	205503adcf33213d08eb7199ea073ae65443a8d667e13d0adbc1908d198f3b31	464605	bif/bif_004972.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005499-x0000-y0000.zst	f70864612f30fd1ed56e153c4eafd9d2551e7a5737c35e6e795c5c109af080d3	338079	bif/bif_005499.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005499-x0000-y0512.zst	75cbcce2cb2c34ecceefef63fc3e6d4e3253d4047685d94952c1342a10488b9b	338895	bif/bif_005499.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005561-x0000-y0000.zst	308a28bf03db266d68e90c1f1098f64cba6da642f8e86f4581f1cdb1373000d0	466408	bif/bif_005561.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005561-x0000-y0512.zst	ad513ef8a865927d2688c0c930205385376544326eaf34e7545a3fc19e30c87b	360195	bif/bif_005561.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005658-x0000-y0000.zst	dabb9c19012ab7a0eb3612914d04659c43739175b516ec1b82aba9ff60d909e2	360049	bif/bif_005658.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_005658-x0000-y0512.zst	be1776582e0f154e942c2ce95bef9a71e5452f3f5329eb60c61c419a65c53bc6	358189	bif/bif_005658.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_006286-x0000-y0000.zst	dd4a0dc5ee97a8fc5bcf537cea2e6b8ff6d6f9e810de743ac55ff0b4d9f95e26	363431	bif/bif_006286.jpg, 512 x 512 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_006286-x0000-y0512.zst	ca8fb43bf1fa89931415e0cab8faf8bf2fd48d1451164ee72f04fd42bad6e03d	365550	bif/bif_006286.jpg, 512 x 512 at (0, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_006833-x0512-y0000.zst	894325fe7bc98fcac1fe908b02ff49b707bde23d96e359d2338ec2c371b16707	663248	bif/bif_006833.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_006833-x0512-y0512.zst	219302c909ec58f9a2f63b049ac61ef255ef03bff6ce8b2337de13f5d4980b0f	646824	bif/bif_006833.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007069-x0512-y0000.zst	3d0aea3ca392ec6bf719d15b6c31e8b8aa5a28b0f9e3863567fc418ecbcb1923	463186	bif/bif_007069.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007069-x0512-y0512.zst	19f3f0e46b0cad70b4f0fe1f2a7f5bb4425467faa51d4690f7c601183da8164e	354272	bif/bif_007069.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007076-x0512-y0000.zst	fe73aac15da7494bcebb5f181a043d1d64272df156562675638b0c6c0153b415	339015	bif/bif_007076.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007076-x0512-y0512.zst	7c48130b96fdd4762f705c7de7664bb47aedc8f09bbe1fe500f118b0b7440d9e	339649	bif/bif_007076.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007373-x0512-y0000.zst	c2aed0a8641db15afb80459eb2e322f50ab052c5aedc6e92106e988c9c96b528	338319	bif/bif_007373.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007373-x0512-y0512.zst	f872698e69e9a4b9e2e77bc75bcce478e0b3aedd05c3a51150c7111d136ba1cd	339912	bif/bif_007373.jpg, 512 x 512 at (512, 512), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/bif-bif_007481-x0512-y0000.zst	925f9bdc45abc28d80ababc91e85135445ce420fc81b080a501cb2f4e24263dd	337949	bif/bif_007481.jpg, 512 x 512 at (512, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00018_03-x0000-y0000.zst	87b5f1ef10b4cfd294ab96d3482409a825cc852f2def7f7b4d7b21c26c7e0a9e	33607	ndpi/ndpi_00018_03.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00018_03-x2048-y0000.zst	dd6b4851fed801c2d50c335a0ec5c514481a368074601cff749b9740639b14c9	20707	ndpi/ndpi_00018_03.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00351_18-x0000-y0000.zst	02939fc707ba30c037ad57d5d8fb88d5bf3ed11daa91e1165d10fff51822e04e	10459	ndpi/ndpi_00351_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00351_18-x2048-y0000.zst	d76b28c7491141d685053cce71fbba2c7ae79da25e3a7a37ef3a0f15895f85c9	10849	ndpi/ndpi_00351_18.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00758_24-x0000-y0000.zst	dca379df873fa914951d5c92cdaaf17d8468c6dba69f7421784ce67511114452	10808	ndpi/ndpi_00758_24.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_00758_24-x2048-y0000.zst	708f4818d3d9040220faccc40172cc6da516fb385e9c8325b04297f2e6d17d0f	10919	ndpi/ndpi_00758_24.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_01051_06-x0000-y0000.zst	ee78ec6240056343a9f47fc39e793710ee712c1878497781986138469e7a6e0d	44150	ndpi/ndpi_01051_06.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_01051_06-x2048-y0000.zst	f53bfdc6213b297ae5ed7f0e1c1cd07ef3ec3d38fca744af5b496f5f28c77494	42732	ndpi/ndpi_01051_06.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_01597_04-x0000-y0000.zst	b640986a6bfc4f265b2173b7fdecf051459c67057f5ef1fbf6f8592a931c98b6	22207	ndpi/ndpi_01597_04.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_01597_04-x2048-y0000.zst	03ce0101106e350385af473f435ce98db31b0f598de9abb7bb3b2cac9dcf806c	36435	ndpi/ndpi_01597_04.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_02050_11-x0000-y0000.zst	53708d44154932409601e1fd8ab476fceb05f88ffaacc97d1ed3da735ab02b3b	35226	ndpi/ndpi_02050_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_02050_11-x2048-y0000.zst	a4a9a19cb6ded599338148bd637de12680e1a5a0416010fc8327e74df8fff5b1	55224	ndpi/ndpi_02050_11.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03042_17-x0000-y0000.zst	9d9617438be471f16eacb511ec77daa2a7d528f51ad1e7c4ab9684e7a5ad9cb4	166630	ndpi/ndpi_03042_17.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03042_17-x2048-y0000.zst	a4184ba47fa7a6ae9d49886a27a60ff562fbac486a519f0f068f1173901e71a0	177763	ndpi/ndpi_03042_17.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03693_19-x0000-y0000.zst	37022052fee31be4a0bece1fb093df512fbde72e40c7e16c0025a2e919d32e97	178542	ndpi/ndpi_03693_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03693_19-x2048-y0000.zst	1eaa79c0ecf288e78d290fc35cff867d6e47394489f2c633d456c01bb67b550d	184059	ndpi/ndpi_03693_19.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03745_28-x0000-y0000.zst	7606b17cf1643ad096ee138acd50d88707b69cc0e21d4ffcbcdf0a08b9f133fa	23093	ndpi/ndpi_03745_28.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_03745_28-x2048-y0000.zst	66cc070a69fe4f3ebbd432f77baff80beb464ca7d87b86df6e0423f067beb6d3	25655	ndpi/ndpi_03745_28.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05087_11-x0000-y0000.zst	735040c32f3d82c4cbb3088e050cdf5b5f1e2259407ece3453c38c0f8c7071cd	167865	ndpi/ndpi_05087_11.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05087_11-x2048-y0000.zst	19ce763111987a7f215a5fe718e1eba5ffc9f1372d2b8ceaaeba578d062e47cd	16627	ndpi/ndpi_05087_11.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05160_12-x0000-y0000.zst	cfe6354e0b7faaf799f771cfdc6c48cc781181e36587dabda7f4f05b5edb61d4	85711	ndpi/ndpi_05160_12.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05160_12-x2048-y0000.zst	492c389c2bbdae927e0bbf79525e4f836cc368e4a761d78ae209c300cde858ee	58618	ndpi/ndpi_05160_12.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05522_08-x0000-y0000.zst	98b5bf048409cb34fa021307ac9f99e0aebaa64616242368a2fafd398f8249d0	78368	ndpi/ndpi_05522_08.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_05522_08-x2048-y0000.zst	a39e94974606f743f2a239d51ac593f657823cf37ee0eb98b8dbd5b0b6bd7b59	54546	ndpi/ndpi_05522_08.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06022_07-x0000-y0000.zst	429129611cc15cd33d8eee67c249e45c5ad97b28e7557edc73f8fa1fe1e57888	27987	ndpi/ndpi_06022_07.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06022_07-x2048-y0000.zst	fd418a5ec13fa1e14038ce08a9fb48fc71c4d38139bd87b890f8a2f778d06f01	54802	ndpi/ndpi_06022_07.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06708_15-x0000-y0000.zst	89d1021d5bdaf73789076165de0bc133fa0926639d21374b24376e73b255d2c8	193548	ndpi/ndpi_06708_15.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06708_15-x2048-y0000.zst	e741c109bf269371ac305de4f8fddfd55c5f6850aab3171f51feb6303abd6f17	181577	ndpi/ndpi_06708_15.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06806_10-x0000-y0000.zst	c6e9aefaeba061fd5697bf8ebe2550c6278d8b3ffd7105f79b93489ae64c4977	37662	ndpi/ndpi_06806_10.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_06806_10-x2048-y0000.zst	91729d16be4b5cb836cba90857beae57c16735f2a052397811dbf39936ffcee6	169802	ndpi/ndpi_06806_10.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_07639_24-x0000-y0000.zst	70dd493c70442521d1c5fd8b48c34cdde7a92356027fe25a3f4d97a795a49900	58404	ndpi/ndpi_07639_24.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_07639_24-x2048-y0000.zst	5e6b811b3f5b58819c2c1f830ed9619f112d8420081ba106e2345cffa429a81f	70059	ndpi/ndpi_07639_24.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08054_09-x0000-y0000.zst	4e09f87059a1b024e1a28ce24656a69374a77a7647b0b3bc7b0fc8db41cb36e7	35433	ndpi/ndpi_08054_09.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08054_09-x2048-y0000.zst	b28168e1db564d517065e5e50626c703cda0b5bc932c23668778993f2a9122ac	171693	ndpi/ndpi_08054_09.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08173_14-x0000-y0000.zst	c169c733938631d3961e913ae20e6e38eec0e9ba390e48f6eefd3d7042e00280	23690	ndpi/ndpi_08173_14.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08173_14-x2048-y0000.zst	9a7052d816e415df4c564de3c09941d8aae5b77a880b224ed6027652d9027fdf	162046	ndpi/ndpi_08173_14.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08326_10-x0000-y0000.zst	292b72a66b2785cb5060a472bb915a8be1e57a2c2d72ba899eea7283d0ab021a	69300	ndpi/ndpi_08326_10.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08326_10-x2048-y0000.zst	8d95a4dda43ccc8dc2028d3547a9566262a6a26600c33db38f8e575d0416965a	15655	ndpi/ndpi_08326_10.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08969_04-x0000-y0000.zst	e980478641cf08c407e431d5f7849b0d4842aa7c194bfd7ddaff5dd96d069ab2	39487	ndpi/ndpi_08969_04.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_08969_04-x2048-y0000.zst	3c6e26bd0eeafe19111fc84beb666bbdc20ab37747eb42ee0dd21fe7278c3cb8	14759	ndpi/ndpi_08969_04.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_09628_07-x0000-y0000.zst	b3586e154fd3ecf0a0d21afc544fdf101f661f6bb33e9f1ca9cb1ebc77ac84c8	18501	ndpi/ndpi_09628_07.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_09628_07-x2048-y0000.zst	d30b82605c5b937556c90f75499a122e6bd21f6b7147f8614583ddbfa7a1f1ba	17335	ndpi/ndpi_09628_07.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10050_18-x0000-y0000.zst	a6b5058a263f9a99ce59033d4dcd7bf54fd683d5136492ae1a84ef9362dc0334	49057	ndpi/ndpi_10050_18.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10050_18-x2048-y0000.zst	7fb031c1fc2421480b82f0c243ecd9566a666b3663d22c18e75e06db7a710591	170873	ndpi/ndpi_10050_18.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10085_08-x0000-y0000.zst	b69a96159da8fe2c95f9f224e56300523553e8e23da1dc39c39aa1737ce1686d	19887	ndpi/ndpi_10085_08.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10085_08-x2048-y0000.zst	4718ee974a9f6004db1518a4676d634923a1bee51f8fd509d3c1c316846697b2	17979	ndpi/ndpi_10085_08.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10689_17-x0000-y0000.zst	b292fa8b59ac284a32bba344d09e228aab20234e2a7fd353e8e9567848e24af2	66296	ndpi/ndpi_10689_17.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10689_17-x2048-y0000.zst	7e2b56df1d2bfd352401c78f9a9605e243e8af463e95059d081f67fc1a972520	26390	ndpi/ndpi_10689_17.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10798_06-x0000-y0000.zst	9b52bd0f6db5b2df4296544409f2ba8bea80ebd98c78ff418970d872aee7b6a3	17305	ndpi/ndpi_10798_06.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_10798_06-x2048-y0000.zst	63c434fd2d911bb9de3abcca59e4ce09699521d4d69f0a7ea13f85ee9f6df981	16046	ndpi/ndpi_10798_06.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_11336_00-x0000-y0000.zst	3f90771e950e86e0075cb36538aab836a5853430220bc74aa130e221df41da27	23540	ndpi/ndpi_11336_00.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_11336_00-x2048-y0000.zst	9e94a29eda3420e8567fa049870856be938c3dda6a29b2f2ecdc76bd9b48eece	33830	ndpi/ndpi_11336_00.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_11589_21-x0000-y0000.zst	7caf8b9337c857037110ffccff18a98f056994413e33d97e21ec3454cd9773b3	16743	ndpi/ndpi_11589_21.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_11589_21-x2048-y0000.zst	8ec71afb6c73a3ca71a0fba0f00c15453c2804b4fa0198e541fcc7dc55102991	15220	ndpi/ndpi_11589_21.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_12364_03-x0000-y0000.zst	d37bee7107f1bbf68a8286164f55321c643c0783b53cdcca7ca4a7fd35874c9a	20591	ndpi/ndpi_12364_03.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_12364_03-x2048-y0000.zst	d1bdee0f8f883d4ec99f493dd5111b9dc84773a9aa6fed2c013c7a962be63424	18573	ndpi/ndpi_12364_03.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_12793_12-x0000-y0000.zst	1194df1f2780687c7e67e80c68a6a5ac246fb37764531538a76bd861183b92fd	20898	ndpi/ndpi_12793_12.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_12793_12-x2048-y0000.zst	08f8ac0221062e3fb95593a1a0ef351769d0208c8c3769b96f1d0c203b250595	18313	ndpi/ndpi_12793_12.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_13554_19-x0000-y0000.zst	60a82cf9151cff1c3c2e3b46eebdaf3fd5e7e5903ab5894a672631962307bec3	33476	ndpi/ndpi_13554_19.jpg, 256 x 256 at (0, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/ndpi-ndpi_13554_19-x2048-y0000.zst	f0de419210d8e7be54ccded0916b4714d695332d5dbbac4cda4f5b08d933bc59	29407	ndpi/ndpi_13554_19.jpg, 256 x 256 at (2048, 0), 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_000766.zst	d341033054e9164380cd03335d5a6482b2a914bae0dad75b3db8c1a4de7f85ec	260222	philips/philips_000766.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_000956.zst	3e7b5d8e22c5b9d327bf0753cef9ac7894fff1f46d1224a355567585f6116c4b	255680	philips/philips_000956.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_001877.zst	65bf2e9fc787559de28cc040ab63cbd2274e5fea9d14884ade65520e2910fdbb	249357	philips/philips_001877.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_002169.zst	f18aa8c8874b0374d921d4664f995eea5e489e214240af7864abc028b85919d0	299945	philips/philips_002169.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_003113.zst	fbe5747c470a64fe4806f0c0a38c3a1bccb63a4a65459fe2af1a3ff6c13910db	237325	philips/philips_003113.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_003686.zst	d1e597ebf40e1ec935c734c8f0b9170c13bd2795c60045510d0f2347027ae846	143290	philips/philips_003686.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_003800.zst	4bbeb027e218c6fc53a41062e4b77c36ae679996568092fe50d8999b1b310372	229065	philips/philips_003800.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_003948.zst	cbf30a158fd8641a34ebd74a66ef0a59c2174fd634bfdc96db4a0ee18aabbe5c	249240	philips/philips_003948.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_026426.zst	6bd9369590d1aff8996bf6ae636d6c81aa66bfffb09331564842b8a50d0215ea	299127	philips/philips_026426.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_027943.zst	50dd045fff05bd08ddb43c4ce5abd0dcb8f30f5332c362253b59ed17f69537c2	346964	philips/philips_027943.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_042959.zst	e2c67920f7ee4400eac8af8894b38ba468794f6072fe1ec7beea44de5bed7995	335557	philips/philips_042959.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_052631.zst	12060c65ef548c9571a223a46a5cd4e46cf76a7bea6db88ea14519fef7c4824f	49333	philips/philips_052631.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_055312.zst	1642edc5e2a86a162df24c896af92352e2fb9847dce0486adf141bcc8cce4b9d	200921	philips/philips_055312.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/philips-philips_079885.zst	7f14e07723f0ff049a1f8b27f0aaef8e132064d3fb25c911a33ccfb7b4e98e1b	214375	philips/philips_079885.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_004032.zst	cbb2af7c35b9db50762b344661747c75bd214875c8a885f2d1042330ae11a9e4	168893	svs/svs_004032.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_004333.zst	52f469f24a649290ed1e7bdb8d1a7fffd5a71723eab2e00b0ddd1dfa11c1f0e1	136336	svs/svs_004333.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_005245.zst	6372b779fec71b032aeb95747d708781f8d118db7793ba13b0b5b58fddcca4d6	157337	svs/svs_005245.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_006159.zst	4b60c9f3884aceae093553527a195854fa6794943905264e0409ef37365a97aa	118452	svs/svs_006159.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_007049.zst	c4e32b7cd2c53d3f0b6ac9c38d0ed13855575660317a44647d5aa890a62c515a	110140	svs/svs_007049.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_007851.zst	5a7cc4a639d7eab90200557fffbca0cabe96df5a61cfe784c47e4149444e63b2	166309	svs/svs_007851.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_007962.zst	81e2d3fe9b85ac1562cf75706bfef66313ab07314a67706be6eaf4685a83b15c	136942	svs/svs_007962.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_008015.zst	153d54f2df1d68b1e1f54d2071983c0f830dda301b48f0ea9bf698de3f38e879	49731	svs/svs_008015.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_008917.zst	151deb3afc85e71291152e8f0376fe5f9b318f50bd0eaa02cf9f212278965c6f	54404	svs/svs_008917.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_009361.zst	f6546b007dfba695d1fa15a561017e882a41ae1353654394d9b0cddb6c7dc1c7	142397	svs/svs_009361.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_009808.zst	aee7af9a2222db1775136975c0a5f22b2f90b66a73de9957b79a2c6494b3a91a	125204	svs/svs_009808.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_009823.zst	82518907cd7612c487e4903e2163d7f9c513336b0e11ff121a897dfff94475b9	135526	svs/svs_009823.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_009848.zst	f7166bc4185aef0aee338f540b371e003df83acf42336639e0b014330ee4b5f7	115320	svs/svs_009848.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010287.zst	a8644c52b6db5ba271f99fac4b2ee5369bd7f39b3c5e945a7283445b642d86ad	119745	svs/svs_010287.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010596.zst	1b9e12a12fb2a68a83a134cebce5578b9e5055a7505df2304b85ccc03a1048e0	142570	svs/svs_010596.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010625.zst	b512c3695a70f1b0916ea735ec574686e89ac7f1f3ae283b184117a333122042	14466	svs/svs_010625.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010728.zst	cb734861062f60b358b851cd3960c1415e88798000ac23b0c156f248c7a931bb	43113	svs/svs_010728.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010735.zst	27e8d1da1f6cfe71e1b11b1c8d801a9682ed9162a9c35185b34d4d3afc1d8ea2	82562	svs/svs_010735.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_010916.zst	f8c9b473da029a89a9fa7da28300219346b27597c8065082124ea61e9853c30d	149404	svs/svs_010916.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_011655.zst	64e36c09d477b25050a654d68308b25c11fbd188c40f83ad3823d0d01a80e94f	50740	svs/svs_011655.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_011664.zst	523d648838645e323a3fcd1359bea40cf730fa5e8a5fdcd3ecf15fc0ef877390	50600	svs/svs_011664.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_012114.zst	9c99bee0272e928f14f68b73884a3729e3011f68757d77b6359d304d7fd1c577	117545	svs/svs_012114.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_012242.zst	03f2324d2e8b782616a969d3891b2d772886388e728bbf6971962b27180a9401	61362	svs/svs_012242.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_012449.zst	b9b487a7463760221c02aed24ecd38c9d1b7a9fabc2b83a77d2cc17d1e174e49	33193	svs/svs_012449.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_012691.zst	cc2c6bfd642ed554ce50d79c77127537bf635981d11f1d1d691a33a37c1ac381	12575	svs/svs_012691.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_013320.zst	a20e2f2e778ee8a3c56933f43522206e712310231c750536f1ea03f9d3a7feeb	139248	svs/svs_013320.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_013481.zst	0e0f5cc4668292879481f4a7aad610ec6956d0aa36d2a0c0c1975981293dcbd1	63283	svs/svs_013481.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_013662.zst	52766e5e2ec4129ec61cfc6a708ff5c79dec35f2913b333cbd648bfd5cbd4a54	55831	svs/svs_013662.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_013667.zst	11e1edc5b77cc3c5111d8e16a97a38ff1fcbd83075edee1fbd1c2ae6e7b4d0bc	54885	svs/svs_013667.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_014113.zst	f97596518a56373c66701474f47174240fa26dd558e5800830c7199265d0fa7f	71392	svs/svs_014113.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_014394.zst	4cb23903482af57e5ad72b35b55095c3dd0ff219b108ef1e8170bb0e7f61fddf	88290	svs/svs_014394.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_014556.zst	f8a779a5111479f8e44d957cf90840260fc9cb019948aedb892992e129ffb0ff	50039	svs/svs_014556.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_015015.zst	df0885f49e9b3e98452b604b45c8bea3780f6387bcfb792c8b3fcd5344f9c6dd	153433	svs/svs_015015.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_015224.zst	1ef3b39a95a2278603906dac7fbf1ad06ba5fd387e0b8f3b8fe45d039434b05d	11108	svs/svs_015224.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_015447.zst	f378d9df29b77316f9d1474d0c4fe1000bbc10737057a566f566d8a0d6dd5297	141318	svs/svs_015447.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_015942.zst	bae0eba5fe5eb35920b1445d2d61dea7e39f860c067831661d491ef1e7422f2e	172935	svs/svs_015942.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_016983.zst	809a02c7719b7d9e984c1f409b5c3ba355a9a1c517c6084d7509aac426809531	77608	svs/svs_016983.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_017035.zst	e6419f2a1feb1d80b663b04ca001eedadb614a4ef9cf0514ffbd28a7a300b0a8	161361	svs/svs_017035.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_018194.zst	87075b6236d4b7936431debd8d57695de0229ca88e5fd2d305900de37bad5ce7	78260	svs/svs_018194.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_019156.zst	5baa4023c529c6e924e0f8efee0cb0f4be977421ab5924d96994712c8aecea8e	176704	svs/svs_019156.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_019571.zst	a5d358e44c11c5c44caebd6a6c2329b17d6c38fa159b710b1ab24a58a0643f3e	161346	svs/svs_019571.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_019747.zst	42ee14cc9958b2472fa55b7caa83cd75caee581630aaa274cf14329bc06d4704	173772	svs/svs_019747.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_020240.zst	51b81f04d92939f835cfbad0ff7ec14c6c19415e087d068980156ae3d110d19a	87018	svs/svs_020240.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_020527.zst	b13ecf82a96f9995df5ebcf11eca9e6f0d22bef5926aa397434fa598a6405cbf	107178	svs/svs_020527.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_021105.zst	4e4b9b7d7003ce5a2e6ea1719bbb42d586d2a17bb970f672c01117ea2ede3acb	136149	svs/svs_021105.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_021296.zst	ae0a7573e925af89365d6c2b055eb16e5f2adb21dad460335a9ccf989ee7f581	174119	svs/svs_021296.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_021595.zst	007fc0f622ed16092a8307755c4a654e5e86ca735a853810d809280918a9b6ff	170219	svs/svs_021595.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_021619.zst	52e184cef07dce6b6e0d477828cf464d4c2ca3411d93be3d316490884c76bf48	138583	svs/svs_021619.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_022349.zst	3bd69ba520bb0be05a4718f6f7835a4d46425a02eb9176d798e71a3e1c054f1a	156296	svs/svs_022349.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_022614.zst	3aec0fb43f6daecd16b095eed519d30b4d244b686a6608c5d920b01c23b49c72	124863	svs/svs_022614.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_023258.zst	f15effe1afc4b14df55fbd129d4b1879dd0eb36d3d818a95f456d2b5048b35a9	107490	svs/svs_023258.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_023520.zst	8c02828313346b2396824b03a1dbd1dd97ae99f03fe4d656c8e2f02d8277e178	149700	svs/svs_023520.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_023873.zst	ef2d18a94e3d9ef04eb10154e9f86b443f8756f98aadefe31094e67d7d822ea5	61771	svs/svs_023873.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_024144.zst	6b3a3e9e77df4233c6005da3f0f8e2512aeff6f428b74e54d76a14fcfbd50da5	56911	svs/svs_024144.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_024162.zst	d23aeaba48c6b2b34388ea8b9349f86894782383bd8b2ab7aa2efbcd8ed0f501	57814	svs/svs_024162.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_024363.zst	aaafdf24f0d1211bff127bca9d8bf27e80f2dd1155a7ba9604f53445c02e0c0e	54806	svs/svs_024363.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_024439.zst	76ca30584c3a9bc847eba1cde94fe35d2817b31309cce69406919448d3cd238e	97634	svs/svs_024439.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_025113.zst	717236e83b5c17520fdbf63c96bf37b9f8949d2d0d0dc4ed5a7851b8ba59c540	97769	svs/svs_025113.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_025524.zst	adf7152ae61ad5a4a94c0551df5261b619a5ddfad4743096da15b12f8a8eee96	160025	svs/svs_025524.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_025871.zst	1ad21853c9ffbab1987bdaf7c6adcb493e8e77b8fad2d417d1e6261ce1b78d88	131968	svs/svs_025871.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_026014.zst	26d4790cb3a21cb3aa07d624ab6443a59c6e7183813daf8ecbf21903188d2084	150237	svs/svs_026014.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_026616.zst	8129155488cacef40f2385547c32cee8b7a6369059023f152be0af5ac89e5b5b	160395	svs/svs_026616.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_026878.zst	da89b1ccc02c994093847b29a9e7df8a0a0be3b1a77ba6cb0f0de2a2f46c96bb	89990	svs/svs_026878.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_027228.zst	6310636e387c993238569bf81100ad0bb81688f755206271f1a6328127b0e668	63183	svs/svs_027228.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_027363.zst	b35a1d94a7ae2ebafe27b9195e39154890c0361009cbdd31bbd6cda437b48cd8	124546	svs/svs_027363.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_027975.zst	93070bf4fee41c487ccdfe42fa6c1e7a0af03ae07d9df25308e6111427819066	115218	svs/svs_027975.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_028421.zst	14f7ca3f23a85b3311a2b9d1a0eec3335edd10a0deb50fe2d1863af4983a1971	125942	svs/svs_028421.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_029200.zst	978fc36af90acbc27ae2400d99105316ea428ddd2703f670f1534642eead877b	151723	svs/svs_029200.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_029848.zst	f1ccfe8c4afa7d1c1f32bec103411ba3a88d9b0d137a99ce2abceaa3130aacaf	174475	svs/svs_029848.jpg, 8-bit RGB, as libtiff writes it, level 9
+tiff-l9/svs-svs_032276.zst	9b32627b44da6358602712e43edf8751032750e43278b5fa212033f94fd8cce7	33922	svs/svs_032276.jpg, 8-bit RGB, as libtiff writes it, level 9

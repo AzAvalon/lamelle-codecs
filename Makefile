@@ -143,44 +143,67 @@ coverage:
 	cargo llvm-cov clean --workspace
 	CARGO_PROFILE_DEV_DEBUG=0 cargo llvm-cov nextest $(PKGS) --all-features --lcov --output-path lcov.info
 
-# The tile corpora of the benchmark and of `make parity` in CI: a prefix of the slide bucket of
-# lamelle (Cloudflare R2, read with the AWS CLI and the AWS_* variables), one directory per
-# corpus, listed with their SHA-256 in bench/corpus.tsv.
-CORPUS_BUCKET ?= s3://lamelle-ci-assets/codecs/jpeg
+# The corpora of the benchmark and of `make parity` in CI: prefixes of the slide bucket of lamelle
+# (Cloudflare R2, read with the AWS CLI and the AWS_* variables), one per codec, one directory per
+# corpus: JPEG tiles under CORPUS_ROOT/jpeg (bench/corpus.tsv), zstd frames under CORPUS_ROOT/zstd
+# (bench/corpus-zstd.tsv), each file with its SHA-256.
+CORPUS_ROOT ?= s3://lamelle-ci-assets/codecs
+CORPUS_BUCKET ?= $(CORPUS_ROOT)/jpeg
 CORPUS_DIR ?= $(CURDIR)/target/corpus
+ZSTD_CORPUS_BUCKET ?= $(CORPUS_ROOT)/zstd
+ZSTD_CORPUS_DIR ?= $(CURDIR)/target/corpus-zstd
 BENCH_OUT ?= $(CURDIR)/target/bench
 BENCH_WASM_OUT ?= $(CURDIR)/target/bench-wasm
 BENCH_ROUNDS ?= 7
 BENCH_REPS ?= 5
 BENCH_CORPORA ?= svs philips ndpi bif rgb gray progressive
+BENCH_ZSTD_CORPORA ?= czi-zstd0 czi-zstd1 gray16-l01 gray16-l03 gray16-l03-checksum gray16-l09 \
+	gray16-l19 tiff-l3 tiff-l9 tiff-l3-checksum
 # one core: the second when there is one (the first takes the interrupts)
 BENCH_CPU ?= $(shell [ "$$(nproc)" -gt 1 ] && echo 1 || echo 0)
 
-## Downloads the corpora to CORPUS_DIR, then checks them.
+## Downloads the corpora of both codecs to CORPUS_DIR and ZSTD_CORPUS_DIR, then checks them.
 pull-corpus:
-	mkdir -p $(CORPUS_DIR)
+	mkdir -p $(CORPUS_DIR) $(ZSTD_CORPUS_DIR)
 	aws s3 sync --only-show-errors --size-only $(CORPUS_BUCKET)/ $(CORPUS_DIR)/
+	aws s3 sync --only-show-errors --size-only $(ZSTD_CORPUS_BUCKET)/ $(ZSTD_CORPUS_DIR)/
 	$(MAKE) check-corpus
 
-## Every file of bench/corpus.tsv is in CORPUS_DIR with its SHA-256.
+## Every file of bench/corpus.tsv is in CORPUS_DIR, and every file of bench/corpus-zstd.tsv in
+## ZSTD_CORPUS_DIR, with its SHA-256.
 check-corpus:
 	cd $(CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
+	cd $(ZSTD_CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus-zstd.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
 
-## The benchmark (bench/README.md): every decoder on each corpus of BENCH_CORPORA, RGB into a
-## buffer, on core BENCH_CPU; pixels checked against libjpeg-turbo first. Results in BENCH_OUT.
+## The benchmark (bench/README.md), one run on core BENCH_CPU: every JPEG decoder on each corpus
+## of BENCH_CORPORA, RGB into a buffer, pixels checked against libjpeg-turbo first; every zstd
+## decoder on each corpus of BENCH_ZSTD_CORPORA, into a buffer, bytes checked against libzstd
+## first. Results in BENCH_OUT.
 bench:
 	cargo build --release --locked -p lamelle-codecs-bench
 	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
+		$(foreach c,$(BENCH_ZSTD_CORPORA),--zstd-corpus $(c)=$(ZSTD_CORPUS_DIR)/$(c)) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
 
 ## The same on WebAssembly (wasm32-wasip1) under Node.js 24 (tools/wasi-run.mjs): lamelle-jpeg with
-## simd128, with simd128 and relaxed-simd, and without either, zune-jpeg and petunia-jpeg, as external decoders of the native harness
-## (pixels checked against libjpeg-turbo's hashes), scenario "rgb wasm32". Results in
-## BENCH_WASM_OUT.
+## simd128, with simd128 and relaxed-simd, and without either, zune-jpeg and petunia-jpeg;
+## lamelle-zstd with and without simd128, ruzstd and petunia-zstd. External decoders of the native
+## harness (pixels and bytes checked against libjpeg-turbo's and libzstd's hashes), scenarios
+## "rgb wasm32" and "zstd wasm32". Results in BENCH_WASM_OUT. A side:
+## <id>:<wasm>:<subcommand>:<decoder>.
 WASM_BENCH = target/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 WASM_BENCH_SCALAR = target/wasm-scalar/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 WASM_BENCH_RELAXED = target/wasm-relaxed/wasm32-wasip1/release/lamelle-codecs-bench.wasm
+WASM_JPEG = lamelle-jpeg@simd lamelle-jpeg@relaxed lamelle-jpeg@scalar zune-jpeg petunia-jpeg
+WASM_ZSTD = lamelle-zstd@simd lamelle-zstd@scalar ruzstd petunia-zstd
+WASM_SIDES = lamelle-jpeg@simd:$(WASM_BENCH):external:lamelle-jpeg \
+	lamelle-jpeg@relaxed:$(WASM_BENCH_RELAXED):external:lamelle-jpeg \
+	lamelle-jpeg@scalar:$(WASM_BENCH_SCALAR):external:lamelle-jpeg \
+	zune-jpeg:$(WASM_BENCH):external:zune-jpeg petunia-jpeg:$(WASM_BENCH):external:petunia-jpeg \
+	lamelle-zstd@simd:$(WASM_BENCH):external-zstd:lamelle-zstd \
+	lamelle-zstd@scalar:$(WASM_BENCH_SCALAR):external-zstd:lamelle-zstd \
+	ruzstd:$(WASM_BENCH):external-zstd:ruzstd petunia-zstd:$(WASM_BENCH):external-zstd:petunia-zstd
 bench-wasm:
 	$(NODE_CHECK)
 	cargo build --release --locked -p lamelle-codecs-bench
@@ -188,18 +211,18 @@ bench-wasm:
 	RUSTFLAGS="-C target-feature=-simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-scalar
 	RUSTFLAGS="-C target-feature=+simd128,+relaxed-simd" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-relaxed
 	mkdir -p $(BENCH_WASM_OUT)/bin
-	for side in lamelle-jpeg@simd:$(WASM_BENCH):lamelle-jpeg lamelle-jpeg@relaxed:$(WASM_BENCH_RELAXED):lamelle-jpeg \
-		lamelle-jpeg@scalar:$(WASM_BENCH_SCALAR):lamelle-jpeg \
-		zune-jpeg:$(WASM_BENCH):zune-jpeg petunia-jpeg:$(WASM_BENCH):petunia-jpeg; do \
-		IFS=: read -r id wasm decoder <<< "$$side"; \
-		printf '#!/bin/sh\nexec node --no-warnings %s %s external %s "$$@"\n' \
-			$(CURDIR)/tools/wasi-run.mjs $(CURDIR)/$$wasm $$decoder > $(BENCH_WASM_OUT)/bin/$$id; \
+	for side in $(WASM_SIDES); do \
+		IFS=: read -r id wasm command decoder <<< "$$side"; \
+		printf '#!/bin/sh\nexec node --no-warnings %s %s %s %s "$$@"\n' \
+			$(CURDIR)/tools/wasi-run.mjs $(CURDIR)/$$wasm $$command $$decoder > $(BENCH_WASM_OUT)/bin/$$id; \
 		chmod +x $(BENCH_WASM_OUT)/bin/$$id; \
 	done
-	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --decoders none --scenario "rgb wasm32" \
-		--rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
+	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --decoders none \
+		--scenario "rgb wasm32" --zstd-scenario "zstd wasm32" --rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
-		$(foreach d,lamelle-jpeg@simd lamelle-jpeg@relaxed lamelle-jpeg@scalar zune-jpeg petunia-jpeg,--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
+		$(foreach c,$(BENCH_ZSTD_CORPORA),--zstd-corpus $(c)=$(ZSTD_CORPUS_DIR)/$(c)) \
+		$(foreach d,$(WASM_JPEG),--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
+		$(foreach d,$(WASM_ZSTD),--zstd-external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
 		--flags "$$(rustc -V), wasm32-wasip1 (+simd128 / +simd128,+relaxed-simd / -simd128), Node.js $$(node -v)" --out $(BENCH_WASM_OUT)
 
 ## The bench site from BENCH_OUT alone (no history), in target/site, as the pages job writes it.
