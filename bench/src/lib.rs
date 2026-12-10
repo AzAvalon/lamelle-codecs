@@ -4,6 +4,8 @@
 pub mod corpus;
 pub mod decoders;
 #[cfg(not(target_family = "wasm"))]
+pub mod jxr;
+#[cfg(not(target_family = "wasm"))]
 pub mod reference;
 #[cfg(not(target_family = "wasm"))]
 pub mod wide;

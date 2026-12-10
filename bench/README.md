@@ -136,3 +136,14 @@ frame each:
 
 `.github/workflows/bench.yml` runs `make pull-corpus bench` on GitHub's Arm and x86-64 runners,
 and `make bench-wasm` on the x86-64 runner, and publishes all three on one site.
+
+## JPEG XR (`bench-jxr`)
+
+`make pull-corpus bench-jxr` times lamelle-jxr (and capped at `scalar`), jxr 0.5.3,
+petunia-jpeg-xr and openreadout-jpegxr on the corpora of `corpus-jxr.tsv` (R2 `codecs/jxr/`:
+subblocks of the OpenSlide Zeiss CZI test files, and `JxrEncApp` encodes of a tile of one of them in
+Gray8, Gray16, RGB24, RGB48 and 4:2:x), at full size, 1/4 and 1/16, one core, a child per
+measurement, the median of `JXR_BENCH_ROUNDS` rounds. With `JXRLIB_DIR` (a jxrlib source tree),
+`jxrlib/build.sh` builds jxrlib's decoder as an external one. Pixels are checked against jxr's
+first: lamelle-jxr must match at every scale; the others' differences are recorded. Results:
+`cells.tsv` and `results.md` in `JXR_BENCH_OUT` (not yet on the site).

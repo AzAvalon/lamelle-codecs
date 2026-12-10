@@ -159,9 +159,13 @@ dependencies = [
 name = "lamelle-codecs-bench"
 version = "0.0.0"
 dependencies = [
+ "jxr",
  "lamelle-jpeg",
+ "lamelle-jxr",
  "lamelle-zstd",
+ "openreadout-jpegxr",
  "petunia-jpeg",
+ "petunia-jpeg-xr",
  "petunia-zstd",
  "ruzstd",
  "turbojpeg",
@@ -195,10 +199,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "openreadout-jpegxr"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e36e2e787cbaa846b7809c9c6ca250a97c3fe81c116eddb6c4441b988a418f9b"
+
+[[package]]
 name = "petunia-jpeg"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9a6978e331689816a1df1a89e64404f8d908316bba69e1a2532a91f98020297"
+
+[[package]]
+name = "petunia-jpeg-xr"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bd1889fe723f7163af62d247ef4bca875d6ac28f4453b5a9e2d2fa4497c8056"
+dependencies = [
+ "petunia-kernels",
+ "petunia-macros",
+]
+
+[[package]]
+name = "petunia-kernels"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7738e7cdf60d7ac3450d55896458059a66cd3d332881d11fb4b8999867ad9f"
+
+[[package]]
+name = "petunia-macros"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbb7d54c61aac5e45c3c58311fc36a87425600e2903ff23b0c3eaf6c8c777513"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "petunia-zstd"

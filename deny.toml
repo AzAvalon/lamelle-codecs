@@ -20,15 +20,20 @@ allow = [
     "Unicode-3.0",
 ]
 
-# MPL-2.0 (file-level copyleft): petunia-jpeg and petunia-zstd are dependencies of the unpublished
-# benchmark only (bench/), never of a decoder, and none of their code is copied into this
-# repository.
+# MPL-2.0 (file-level copyleft): petunia-jpeg, petunia-zstd and petunia-jpeg-xr (with its kernels
+# and macros) are dependencies of the unpublished benchmark only (bench/), never of a decoder, and
+# none of their code is copied into this repository.
 #
 # BSD-3-Clause (and BSD-2-Clause for zstd-sys): libzstd through the zstd crate, the reference of
 # lamelle-zstd's tests (dev-dependency) and of the benchmark, never linked into a decoder.
+# BSD-2-Clause: openreadout-jpegxr, the JPEG XR decoder lamelle uses today, in the benchmark only.
 exceptions = [
     { name = "petunia-jpeg", allow = ["MPL-2.0"] },
     { name = "petunia-zstd", allow = ["MPL-2.0"] },
+    { name = "petunia-jpeg-xr", allow = ["MPL-2.0"] },
+    { name = "petunia-kernels", allow = ["MPL-2.0"] },
+    { name = "petunia-macros", allow = ["MPL-2.0"] },
+    { name = "openreadout-jpegxr", allow = ["BSD-2-Clause"] },
     { name = "zstd", allow = ["BSD-3-Clause"] },
     { name = "zstd-safe", allow = ["BSD-3-Clause"] },
     { name = "zstd-sys", allow = ["BSD-3-Clause", "BSD-2-Clause"] },
