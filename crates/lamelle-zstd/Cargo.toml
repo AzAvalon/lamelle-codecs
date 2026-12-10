@@ -1,0 +1,34 @@
+[package]
+name = "lamelle-zstd"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust zstd decoder, byte-exact with libzstd, for whole-slide image tiles"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/lamelle-zstd"
+readme = "README.md"
+keywords = ["zstd", "zstandard", "decoder", "decompression", "wsi"]
+categories = ["compression", "parser-implementations"]
+# What crates.io gets: the sources, the README and the licences (the repository's root files).
+include = ["/src/**/*.rs", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/NOTICE.md", "/licenses/*"]
+
+[lints]
+workspace = true
+
+[features]
+# Vector and assembly kernels (x86-64 with SSE2, BMI2 and AVX2, aarch64 with NEON), the only code
+# with `unsafe`. On by default: it changes no output, only the speed. Without it, the crate has no
+# unsafe code at all.
+simd = []
+# `lamelle_zstd::fuzzing`: entry points of the fuzz targets, not part of the API.
+fuzzing = []
+default = ["simd"]
+
+[dependencies]
+
+# The reference (libzstd, C): frames to decode, and their content. Not on WebAssembly, where the
+# tests take the frames of tests/data.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+zstd = { version = "0.14", default-features = false, features = ["experimental"] }
