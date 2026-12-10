@@ -75,10 +75,16 @@ def fuzz_targets(root: Path, crates: list[str]) -> list[dict[str, str]]:
     return out
 
 
+# a commit SHA or a ref name: never an option (`-...`) passed on to git
+REV = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/-]*")
+
+
 def changed_paths(base: str) -> list[str]:
     """The files changed between the merge base of `base` and HEAD."""
+    if not REV.fullmatch(base):
+        raise SystemExit(f"--base: not a commit or a ref name: {base!r}")
     diff = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"],
+        ["git", "diff", "--name-only", "--end-of-options", f"{base}...HEAD"],
         check=True,
         capture_output=True,
         text=True,

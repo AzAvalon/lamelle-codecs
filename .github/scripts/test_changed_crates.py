@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from changed_crates import bench_touched, fuzz_targets, touched
+from changed_crates import bench_touched, changed_paths, fuzz_targets, touched
 
 EVERY = ["lamelle-jpeg", "lamelle-zstd"]
 
@@ -35,6 +35,13 @@ class Touched(unittest.TestCase):
 
     def test_a_deleted_crate_tests_every_crate(self) -> None:
         self.assertEqual(touched(["crates/old/src/lib.rs"], EVERY), EVERY)
+
+
+class Base(unittest.TestCase):
+    def test_an_option_is_refused(self) -> None:
+        for base in ["--output=/tmp/x", "-p", "a b", ""]:
+            with self.subTest(base=base), self.assertRaises(SystemExit):
+                changed_paths(base)
 
 
 class Bench(unittest.TestCase):
