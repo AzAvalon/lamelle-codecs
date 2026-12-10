@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{decode, fnv1a64, synthetic_dir, synthetic_files};
+use common::{decode, fnv1a64, reduced, synthetic_dir, synthetic_files};
 use lamelle_jpeg::{Decoder, PixelFormat};
 
 #[test]
@@ -21,6 +21,10 @@ fn synthetic_files_decode_to_their_golden_bytes() {
             _ => PixelFormat::Gray,
         };
         let eighths: u8 = eighths.parse().unwrap();
+        // under MemorySanitizer: full size only, every file and format
+        if reduced() && eighths != 8 {
+            continue;
+        }
         let (_, data) = files.iter().find(|(it, _)| it == name).unwrap();
         let pixels = decode(&mut decoder, data, format, eighths)
             .unwrap_or_else(|error| panic!("{name} {format:?} {eighths}/8: {error}"));
@@ -31,5 +35,8 @@ fn synthetic_files_decode_to_their_golden_bytes() {
         );
         checked += 1;
     }
-    assert!(checked > 400, "{checked} checks");
+    assert!(
+        checked > if reduced() { 60 } else { 400 },
+        "{checked} checks"
+    );
 }

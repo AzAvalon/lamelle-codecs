@@ -9,6 +9,12 @@ pub fn synthetic_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/synthetic")
 }
 
+/// Whether the tests take fewer inputs (`LAMELLE_TEST_REDUCED`, set by `make msan`, where an
+/// unoptimised, instrumented build is about 50 times slower).
+pub fn reduced() -> bool {
+    std::env::var_os("LAMELLE_TEST_REDUCED").is_some()
+}
+
 /// The synthetic files, with their names.
 pub fn synthetic_files() -> Vec<(String, Vec<u8>)> {
     let mut files: Vec<_> = std::fs::read_dir(synthetic_dir())

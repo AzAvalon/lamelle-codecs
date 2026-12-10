@@ -3,15 +3,22 @@
 
 mod common;
 
-use common::{decode, decode_with, synthetic_files};
+use common::{decode, decode_with, reduced, synthetic_files};
 use lamelle_jpeg::{DecodeOptions, Decoder, PixelFormat};
 
 #[test]
 fn truncated_files_do_not_panic() {
     let mut decoder = Decoder::new();
     for (_, data) in synthetic_files() {
-        // fewer in a debug build, which is ten times slower
-        let step = (data.len() / if cfg!(debug_assertions) { 40 } else { 300 }).max(1);
+        // fewer in a debug build, which is ten times slower, and fewer still under MemorySanitizer
+        let cuts = if reduced() {
+            8
+        } else if cfg!(debug_assertions) {
+            40
+        } else {
+            300
+        };
+        let step = (data.len() / cuts).max(1);
         for len in (0..data.len()).step_by(step) {
             let _ = decode(&mut decoder, &data[..len], PixelFormat::Rgb, 8);
             let lenient = DecodeOptions::new(PixelFormat::Rgb).with_strict(false);
@@ -25,7 +32,14 @@ fn flipped_bytes_do_not_panic() {
     let mut decoder = Decoder::new();
     let mut state = 0x1234_5678_9ABC_DEF0u64;
     for (_, data) in synthetic_files() {
-        for round in 0..if cfg!(debug_assertions) { 25 } else { 200 } {
+        let rounds = if reduced() {
+            4
+        } else if cfg!(debug_assertions) {
+            25
+        } else {
+            200
+        };
+        for round in 0..rounds {
             let mut damaged = data.clone();
             for _ in 0..1 + round % 4 {
                 state ^= state << 13;
