@@ -6,6 +6,7 @@
 use super::vector::Simd;
 
 /// The 16-bit lanes of the low (`HIGH` false) or high 8 bytes of each part, zero-extended.
+#[cfg(not(target_arch = "aarch64"))]
 #[inline(always)]
 fn widen<S: Simd<L>, const L: usize, const HIGH: bool>(s: S, bytes: S::V) -> S::V {
     if HIGH {
@@ -19,6 +20,7 @@ fn widen<S: Simd<L>, const L: usize, const HIGH: bool>(s: S, bytes: S::V) -> S::
 /// gives the bytes of `ycc_rgb_convert()` for every input (checked exhaustively):
 /// - red `y + cr + mulhrs(cr, 13174)`, blue `y + cb + mulhrs(cb, 25298)` (`(c * w + 2^14) >> 15`);
 /// - green `y + ((-11277 * cb - 23401 * cr + 2^14) >> 15)`, jdcolor.c's constants halved.
+#[cfg(not(target_arch = "aarch64"))]
 #[inline(always)]
 pub(crate) fn convert8<S: Simd<L>, const L: usize>(s: S, y: S::V, cb: S::V, cr: S::V) -> [S::V; 3] {
     let center = s.splat_i16(128);
@@ -32,6 +34,7 @@ pub(crate) fn convert8<S: Simd<L>, const L: usize>(s: S, y: S::V, cb: S::V, cr: 
 }
 
 /// `(-11277 * cb - 23401 * cr + 2^14) >> 15`, 8 lanes per part.
+#[cfg(not(target_arch = "aarch64"))]
 #[inline(always)]
 fn weigh15<S: Simd<L>, const L: usize>(s: S, cb: S::V, cr: S::V) -> S::V {
     let weights = s.pair(-11277, -23401);
@@ -42,6 +45,7 @@ fn weigh15<S: Simd<L>, const L: usize>(s: S, cb: S::V, cr: S::V) -> S::V {
 }
 
 /// 16 pixels per part: red, green and blue bytes (saturated), each as one vector.
+#[cfg(not(target_arch = "aarch64"))]
 #[inline(always)]
 pub(crate) fn ycc16<S: Simd<L>, const L: usize>(s: S, y: S::V, cb: S::V, cr: S::V) -> [S::V; 3] {
     let low = convert8(

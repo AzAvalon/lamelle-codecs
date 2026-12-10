@@ -15,6 +15,13 @@ pub(crate) trait Simd<const L: usize>: Copy {
     }
 
     fn add16(self, a: Self::V, b: Self::V) -> Self::V;
+    #[cfg_attr(
+        target_arch = "aarch64",
+        expect(
+            dead_code,
+            reason = "for the generic colour kernels, which arm64 does not use"
+        )
+    )]
     fn sub16(self, a: Self::V, b: Self::V) -> Self::V;
     /// The low 16 bits of each product.
     fn mul16(self, a: Self::V, b: Self::V) -> Self::V;
@@ -22,6 +29,13 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn sub32(self, a: Self::V, b: Self::V) -> Self::V;
     /// The bytes of each part of `v` picked by `table` (`pshufb`); an index with its top bit set
     /// gives 0. The default goes through memory (SSE2 has no byte shuffle).
+    #[cfg_attr(
+        target_arch = "aarch64",
+        expect(
+            dead_code,
+            reason = "for the generic fused kernel, which arm64 does not use"
+        )
+    )]
     fn shuffle8(self, v: Self::V, table: [u8; 16]) -> Self::V {
         let mut bytes = [[0u8; 16]; L];
         self.store8(v, bytes.each_mut());
@@ -39,6 +53,13 @@ pub(crate) trait Simd<const L: usize>: Copy {
     }
     /// 16-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]`, `a` unsigned bytes, `b` signed
     /// (`pmaddubsw`); the callers' sums never saturate.
+    #[cfg_attr(
+        target_arch = "aarch64",
+        expect(
+            dead_code,
+            reason = "for the generic fused kernel, which arm64 does not use"
+        )
+    )]
     fn maddubs(self, a: Self::V, b: Self::V) -> Self::V {
         let zero = self.zero();
         let (a_low, a_high) = (self.zip_low8(a, zero), self.zip_high8(a, zero));
@@ -53,6 +74,13 @@ pub(crate) trait Simd<const L: usize>: Copy {
         self.pack32(low, high)
     }
     /// `(a * b + (1 << 14)) >> 15` of the 16-bit lanes (`pmulhrsw`), saturated.
+    #[cfg_attr(
+        target_arch = "aarch64",
+        expect(
+            dead_code,
+            reason = "for the generic colour kernels, which arm64 does not use"
+        )
+    )]
     fn mulhrs16(self, a: Self::V, b: Self::V) -> Self::V {
         let round = self.splat_i32(1 << 14);
         let zero = self.zero();

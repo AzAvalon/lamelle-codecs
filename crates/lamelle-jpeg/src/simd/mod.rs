@@ -16,7 +16,10 @@
 
 mod color;
 mod dispatch;
+#[cfg(not(target_arch = "aarch64"))]
 mod fused;
+#[cfg(target_arch = "aarch64")]
+mod fused_neon;
 mod idct;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod idct_avx2;

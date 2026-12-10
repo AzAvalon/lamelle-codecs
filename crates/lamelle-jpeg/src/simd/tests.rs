@@ -168,7 +168,7 @@ fn check_fused<S: Simd<L>, const L: usize>(s: S) {
                 .collect();
             let mut rgb = vec![0; 3 * width];
             let done = if two_rows {
-                super::fused::ycc_upsampled::<S, L, 3, true>(
+                super::rows::h2v2_rgb::<S, L>(
                     s,
                     &y,
                     [&cb[0][..], &cb[usize::from(two_rows)][..]],
@@ -176,7 +176,7 @@ fn check_fused<S: Simd<L>, const L: usize>(s: S) {
                     &mut rgb,
                 )
             } else {
-                super::fused::ycc_upsampled::<S, L, 3, false>(
+                super::rows::h2v1_rgb::<S, L>(
                     s,
                     &y,
                     [&cb[0][..], &cb[usize::from(two_rows)][..]],

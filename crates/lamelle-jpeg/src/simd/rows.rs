@@ -1,14 +1,37 @@
 //! The row kernels as the decoder calls them: each returns how many pixels (or samples) it did,
 //! and the scalar code does the rest of the row.
 
-use super::color::{load16, store16, ycc16};
+#[cfg(not(target_arch = "aarch64"))]
+use super::color::ycc16;
+use super::color::{load16, store16};
 use super::dispatch::dispatch;
+#[cfg(not(target_arch = "aarch64"))]
 use super::fused::ycc_upsampled;
 use super::upsample;
 use super::vector::Simd;
 
 #[inline(always)]
 pub(super) fn ycc<S: Simd<L>, const L: usize, const BYTES: usize>(
+    s: S,
+    y: &[u8],
+    cb: &[u8],
+    cr: &[u8],
+    out: &mut [u8],
+) -> usize {
+    // On arm64 only NEON gets here: its own kernel.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = s;
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { super::fused_neon::ycc::<BYTES>(y, cb, cr, out) }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    ycc_generic::<S, L, BYTES>(s, y, cb, cr, out)
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+#[inline(always)]
+fn ycc_generic<S: Simd<L>, const L: usize, const BYTES: usize>(
     s: S,
     y: &[u8],
     cb: &[u8],
@@ -141,46 +164,78 @@ dispatch! {
 }
 
 #[inline(always)]
-fn h2v2_rgb<S: Simd<L>, const L: usize>(
+pub(super) fn h2v2_rgb<S: Simd<L>, const L: usize>(
     s: S,
     y: &[u8],
     cb: [&[u8]; 2],
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // On arm64 only NEON gets here: its own kernel.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = s;
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { super::fused_neon::ycc_upsampled::<3, true>(y, cb, cr, out) }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
     ycc_upsampled::<S, L, 3, true>(s, y, cb, cr, out)
 }
 
 #[inline(always)]
-fn h2v2_rgba<S: Simd<L>, const L: usize>(
+pub(super) fn h2v2_rgba<S: Simd<L>, const L: usize>(
     s: S,
     y: &[u8],
     cb: [&[u8]; 2],
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // On arm64 only NEON gets here: its own kernel.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = s;
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { super::fused_neon::ycc_upsampled::<4, true>(y, cb, cr, out) }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
     ycc_upsampled::<S, L, 4, true>(s, y, cb, cr, out)
 }
 
 #[inline(always)]
-fn h2v1_rgb<S: Simd<L>, const L: usize>(
+pub(super) fn h2v1_rgb<S: Simd<L>, const L: usize>(
     s: S,
     y: &[u8],
     cb: [&[u8]; 2],
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // On arm64 only NEON gets here: its own kernel.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = s;
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { super::fused_neon::ycc_upsampled::<3, false>(y, cb, cr, out) }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
     ycc_upsampled::<S, L, 3, false>(s, y, cb, cr, out)
 }
 
 #[inline(always)]
-fn h2v1_rgba<S: Simd<L>, const L: usize>(
+pub(super) fn h2v1_rgba<S: Simd<L>, const L: usize>(
     s: S,
     y: &[u8],
     cb: [&[u8]; 2],
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // On arm64 only NEON gets here: its own kernel.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = s;
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { super::fused_neon::ycc_upsampled::<4, false>(y, cb, cr, out) }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
     ycc_upsampled::<S, L, 4, false>(s, y, cb, cr, out)
 }
 
