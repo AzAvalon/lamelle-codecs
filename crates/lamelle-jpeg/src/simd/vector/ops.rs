@@ -1,6 +1,5 @@
 /// The operations of the kernels. `L` is the number of 128-bit parts of a vector; each part
 /// holds one block row, or one group of 8 pixels, of its own. Lane numbers below are within a part.
-#[allow(dead_code, reason = "the colour kernels use the rest")]
 pub(crate) trait Simd<const L: usize>: Copy {
     type V: Copy;
 
@@ -23,9 +22,10 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn sub32(self, a: Self::V, b: Self::V) -> Self::V;
     /// 32-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]` of the 16-bit lanes, wrapping.
     fn madd(self, a: Self::V, b: Self::V) -> Self::V;
+    /// Arithmetic shift right of the 16-bit lanes.
+    fn shr16<const N: i32>(self, a: Self::V) -> Self::V;
     /// Arithmetic shift right of the 32-bit lanes.
     fn shr32<const N: i32>(self, a: Self::V) -> Self::V;
-    fn or(self, a: Self::V, b: Self::V) -> Self::V;
     /// The 32-bit lanes of `a`, then those of `b`, saturated to 16 bits.
     fn pack32(self, a: Self::V, b: Self::V) -> Self::V;
     /// The 16-bit lanes of `a`, then those of `b`, saturated to unsigned 8 bits.

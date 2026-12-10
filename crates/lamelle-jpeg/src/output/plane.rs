@@ -2,6 +2,8 @@
 
 use crate::coefficients::block::{Block, Zigzag};
 use crate::idct::inverse_transform;
+#[cfg(feature = "simd")]
+use crate::simd;
 use crate::slices::fill_up;
 use crate::{Error, Result};
 
@@ -176,7 +178,15 @@ impl Plane {
                     _ => repeat::<4>(&mut out, row),
                 }
             }
-            Upsampling::BlendH2V1 => blend_across::<2>(&mut out, [1, 2], neighbors(self.row(y, 1))),
+            Upsampling::BlendH2V1 => {
+                let row = self.row(y, 1);
+                #[cfg(feature = "simd")]
+                let done = simd::upsample_h2v1(row, self.width, &mut out);
+                #[cfg(not(feature = "simd"))]
+                let done = 0;
+                let rest = out.get_mut(2 * done..).unwrap_or_default();
+                blend_across::<2>(rest, [1, 2], neighbors(row).skip(done));
+            }
             Upsampling::BlendH1V2 => {
                 let [near, far] = self.nearest_rows(y, 0);
                 let bias = 1 + (y % 2) as u16;
@@ -185,11 +195,17 @@ impl Plane {
                 }
             }
             Upsampling::BlendH2V2 => {
-                let [near, far] = self.nearest_rows(y, 1).map(neighbors);
+                let [near, far] = self.nearest_rows(y, 1);
+                #[cfg(feature = "simd")]
+                let done = simd::upsample_h2v2(near, far, self.width, &mut out);
+                #[cfg(not(feature = "simd"))]
+                let done = 0;
+                let [near, far] = [near, far].map(|row| neighbors(row).skip(done));
                 let sums = near
                     .zip(far)
                     .map(|([a, b, c], [d, e, f])| [3 * a + d, 3 * b + e, 3 * c + f]);
-                blend_across::<4>(&mut out, [8, 7], sums);
+                let rest = out.get_mut(2 * done..).unwrap_or_default();
+                blend_across::<4>(rest, [8, 7], sums);
             }
         }
         self.upsampled = out;

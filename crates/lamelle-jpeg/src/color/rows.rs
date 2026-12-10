@@ -3,6 +3,8 @@
 use super::cmyk::mul_div_255;
 use super::ycc::ycc_to_rgb;
 use crate::options::PixelFormat;
+#[cfg(feature = "simd")]
+use crate::simd;
 
 /// `FIX(0.29900)`, `FIX(0.58700)` and `FIX(0.11400)`: RGB to luminance (`rgb_gray_convert()`).
 const RED_IN_GRAY: u32 = 19595;
@@ -33,11 +35,44 @@ fn put_rgb(out: &mut [u8], format: PixelFormat, pixels: impl Iterator<Item = [u8
     }
 }
 
+/// A vector kernel: three rows to pixels, returning how many it did.
+#[cfg(feature = "simd")]
+type RowKernel = fn(&[u8], &[u8], &[u8], &mut [u8]) -> usize;
+
+/// How many pixels the vector kernel `kernel` has done, and the rest of the rows and of `out`.
+#[cfg(feature = "simd")]
+#[inline(always)]
+fn vector_part<'r, 'o>(
+    rows: [&'r [u8]; 3],
+    out: &'o mut [u8],
+    format: PixelFormat,
+    [rgb, rgba]: [RowKernel; 2],
+) -> ([&'r [u8]; 3], &'o mut [u8]) {
+    let [a, b, c] = rows;
+    let done = match format {
+        PixelFormat::Rgb => rgb(a, b, c, out),
+        PixelFormat::Rgba => rgba(a, b, c, out),
+        PixelFormat::Gray => 0,
+    };
+    let rest = |row: &'r [u8]| row.get(done..).unwrap_or_default();
+    let out = out
+        .get_mut(done * format.bytes_per_pixel()..)
+        .unwrap_or_default();
+    (rows.map(rest), out)
+}
+
 /// YCbCr: Gray takes the Y as it is.
 pub(crate) fn ycc(y: &[u8], cb: &[u8], cr: &[u8], out: &mut [u8], format: PixelFormat) {
     if format == PixelFormat::Gray {
         return gray(y, out, format);
     }
+    #[cfg(feature = "simd")]
+    let ([y, cb, cr], out) = vector_part(
+        [y, cb, cr],
+        out,
+        format,
+        [simd::ycc_rgb_row, simd::ycc_rgba_row],
+    );
     let pixels = y
         .iter()
         .zip(cb)
@@ -47,6 +82,8 @@ pub(crate) fn ycc(y: &[u8], cb: &[u8], cr: &[u8], out: &mut [u8], format: PixelF
 }
 
 pub(crate) fn rgb(r: &[u8], g: &[u8], b: &[u8], out: &mut [u8], format: PixelFormat) {
+    #[cfg(feature = "simd")]
+    let ([r, g, b], out) = vector_part([r, g, b], out, format, [simd::rgb_row, simd::rgba_row]);
     put_rgb(
         out,
         format,
@@ -62,7 +99,7 @@ pub(crate) fn gray(gray: &[u8], out: &mut [u8], format: PixelFormat) {
                 to.copy_from_slice(from);
             }
         }
-        _ => put_rgb(out, format, gray.iter().map(|&it| [it; 3])),
+        _ => rgb(gray, gray, gray, out, format),
     }
 }
 

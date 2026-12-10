@@ -51,12 +51,12 @@ impl Simd<1> for Wasm {
         i32x4_dot_i16x8(a, b)
     }
     #[inline(always)]
-    fn shr32<const N: i32>(self, a: v128) -> v128 {
-        i32x4_shr(a, N.cast_unsigned())
+    fn shr16<const N: i32>(self, a: v128) -> v128 {
+        i16x8_shr(a, N.cast_unsigned())
     }
     #[inline(always)]
-    fn or(self, a: v128, b: v128) -> v128 {
-        v128_or(a, b)
+    fn shr32<const N: i32>(self, a: v128) -> v128 {
+        i32x4_shr(a, N.cast_unsigned())
     }
     #[inline(always)]
     fn pack32(self, a: v128, b: v128) -> v128 {

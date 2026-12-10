@@ -63,14 +63,14 @@ impl Simd<1> for Sse2 {
         unsafe { _mm_madd_epi16(a, b) }
     }
     #[inline(always)]
+    fn shr16<const N: i32>(self, a: __m128i) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_srai_epi16::<N>(a) }
+    }
+    #[inline(always)]
     fn shr32<const N: i32>(self, a: __m128i) -> __m128i {
         // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
         unsafe { _mm_srai_epi32::<N>(a) }
-    }
-    #[inline(always)]
-    fn or(self, a: __m128i, b: __m128i) -> __m128i {
-        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
-        unsafe { _mm_or_si128(a, b) }
     }
     #[inline(always)]
     fn pack32(self, a: __m128i, b: __m128i) -> __m128i {

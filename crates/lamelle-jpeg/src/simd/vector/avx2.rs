@@ -84,11 +84,6 @@ impl Simd<2> for Avx2 {
         unsafe { _mm256_madd_epi16(a, b) }
     }
     #[inline(always)]
-    fn or(self, a: __m256i, b: __m256i) -> __m256i {
-        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
-        unsafe { _mm256_or_si256(a, b) }
-    }
-    #[inline(always)]
     fn pack32(self, a: __m256i, b: __m256i) -> __m256i {
         // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
         unsafe { _mm256_packs_epi32(a, b) }
@@ -137,6 +132,11 @@ impl Simd<2> for Avx2 {
     fn zip_high64(self, a: __m256i, b: __m256i) -> __m256i {
         // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
         unsafe { _mm256_unpackhi_epi64(a, b) }
+    }
+    #[inline(always)]
+    fn shr16<const N: i32>(self, a: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_srai_epi16::<N>(a) }
     }
     #[inline(always)]
     fn shr32<const N: i32>(self, a: __m256i) -> __m256i {

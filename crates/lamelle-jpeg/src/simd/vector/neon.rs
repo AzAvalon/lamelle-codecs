@@ -88,14 +88,14 @@ impl Simd<1> for Neon {
         }
     }
     #[inline(always)]
+    fn shr16<const N: i32>(self, a: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vshrq_n_s16::<N>(a) }
+    }
+    #[inline(always)]
     fn shr32<const N: i32>(self, a: int16x8_t) -> int16x8_t {
         // SAFETY: NEON is part of every arm64 target.
         unsafe { from_s32(vshrq_n_s32::<N>(s32(a))) }
-    }
-    #[inline(always)]
-    fn or(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
-        // SAFETY: NEON is part of every arm64 target.
-        unsafe { vorrq_s16(a, b) }
     }
     #[inline(always)]
     fn pack32(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {

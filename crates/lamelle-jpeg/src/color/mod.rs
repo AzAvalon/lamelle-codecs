@@ -2,4 +2,4 @@
 
 mod cmyk;
 pub(crate) mod rows;
-mod ycc;
+pub(crate) mod ycc;
