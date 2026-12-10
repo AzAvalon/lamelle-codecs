@@ -181,6 +181,22 @@ pub(crate) trait EntropyDecoder {
     fn is_over(&self) -> bool {
         false
     }
+    /// Whether the data held a code that no table has, or a wrong restart marker.
+    fn is_corrupt(&self) -> bool;
+
+    /// In strict decoding: an error if the data ran out before the blocks decoded so far, or is
+    /// corrupt. libjpeg warns of both and fills the rest with zeros.
+    fn check(&self, strict: bool) -> Result<()> {
+        if !strict {
+            Ok(())
+        } else if self.is_corrupt() {
+            Err(Error::CorruptData)
+        } else if !self.has_data() {
+            Err(Error::TruncatedData)
+        } else {
+            Ok(())
+        }
+    }
 
     /// Returns whether any of `mcus` began with data left. As in jdcoefct.c, that is judged before its restart.
     fn decode_with_restarts(
@@ -189,17 +205,20 @@ pub(crate) trait EntropyDecoder {
         blocks: &mut [Block],
         slots: &[Slot],
         mut mcus: Range<usize>,
+        strict: bool,
     ) -> Result<bool> {
         let mut had_data = false;
         while !mcus.is_empty() && !self.is_over() {
             had_data |= self.has_data();
             if let Some(number) = restarts.take_due() {
+                self.check(strict)?;
                 self.restart(number);
             }
             let end = mcus.start + restarts.advance(mcus.len());
             had_data |= self.decode(blocks, slots, mcus.start..end)?;
             mcus.start = end;
         }
+        self.check(strict)?;
         Ok(had_data)
     }
 }

@@ -76,6 +76,7 @@ impl<'i, 'a> Progressive<'i, 'a> {
             for slot in slots {
                 bits.ensure_margin(window);
                 let code = slot.pick(&tables).next_code(&mut bits, window);
+                window.is_corrupt |= code.is_no_code();
                 let difference = code.value(code.take(&mut bits));
                 let prediction = wrapped_mut(&mut self.predictions, slot.component);
                 *prediction = prediction
@@ -166,6 +167,7 @@ impl<'i, 'a> Progressive<'i, 'a> {
 
                 bits.refill(window);
                 let code = table.search(bits.peek());
+                window.is_corrupt |= code.is_no_code();
                 let taken = code.take(&mut bits);
                 if code.run() == RUN_OF_EOB {
                     self.eob_run = code.eob_run(taken);
@@ -197,7 +199,7 @@ impl<'i, 'a> Progressive<'i, 'a> {
         let band = band(first, last);
         let bit = 1i16 << self.scan.al;
         let (mut bits, window) = (self.bits, &mut *self.window);
-        let mut eob_run = self.eob_run;
+        let (mut eob_run, mut is_corrupt) = (self.eob_run, false);
         let (Some(blocks), Some(nonzero)) = (
             blocks.get_mut(range.start..range.end),
             self.nonzero.get_mut(range),
@@ -235,6 +237,7 @@ impl<'i, 'a> Progressive<'i, 'a> {
             let (mut found, mut past_the_band) = (*nonzero, 0);
             while eob_run == 0 && next <= last {
                 let code = table.next_code(&mut bits, window);
+                is_corrupt |= code.is_no_code();
                 let taken = code.take(&mut bits);
                 if code.run() == RUN_OF_EOB {
                     eob_run = code.eob_run(taken) + 1;
@@ -275,6 +278,7 @@ impl<'i, 'a> Progressive<'i, 'a> {
                 *nonzero |= 1 << (last + 1).min(63);
             }
         }
+        self.window.is_corrupt |= is_corrupt;
         (self.bits, self.eob_run) = (bits, eob_run);
         Ok(begun)
     }
@@ -304,5 +308,9 @@ impl EntropyDecoder for Progressive<'_, '_> {
 
     fn is_over(&self) -> bool {
         self.window.is_over(self.bits)
+    }
+
+    fn is_corrupt(&self) -> bool {
+        self.window.is_corrupt
     }
 }

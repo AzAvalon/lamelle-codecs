@@ -37,10 +37,23 @@ pub struct Header {
     pub coding: Coding,
     pub arithmetic: bool,
     pub color: ColorCoding,
+    /// MCUs between restart markers, 0 for none: as the last DRI segment before the first scan
+    /// (or the tables of [`crate::Decoder::set_tables`]) says.
+    pub restart_interval: u16,
+    /// Whether the file has a JFIF marker (APP0), which makes three components YCbCr.
+    pub jfif: bool,
+    /// The colour transform of an Adobe marker (APP14), if the file has one: 0 for none (RGB or
+    /// CMYK), 1 for YCbCr, 2 for YCCK.
+    pub adobe_transform: Option<u8>,
 }
 
 impl Header {
-    pub(crate) fn new(frame: &Frame, color: ColorSpace) -> Self {
+    pub(crate) fn new(
+        frame: &Frame,
+        color: ColorSpace,
+        restart_interval: u16,
+        (jfif, adobe_transform): (bool, Option<u8>),
+    ) -> Self {
         let mut sampling = [(0, 0); 4];
         for (to, component) in sampling.iter_mut().zip(frame.components()) {
             *to = (component.h as u8, component.v as u8);
@@ -64,7 +77,33 @@ impl Header {
                 ColorSpace::Cmyk => ColorCoding::Cmyk,
                 ColorSpace::Ycck => ColorCoding::Ycck,
             },
+            restart_interval,
+            jfif,
+            adobe_transform,
         }
+    }
+
+    /// Whether [`crate::Decoder::decode_into_u16`] decodes the image (more than 8 bits a
+    /// sample), rather than [`crate::Decoder::decode_into`].
+    pub fn is_wide(&self) -> bool {
+        self.precision > 8
+    }
+
+    /// The size of component `index`, as [`crate::Decoder::decode_planes_into`] writes it: the
+    /// image size times its sampling factors over the largest ones, rounded up (libjpeg's
+    /// `downsampled_width` and `downsampled_height`).
+    pub fn plane_size(&self, index: usize) -> Option<(u32, u32)> {
+        let (h, v) = *self
+            .sampling
+            .get(index)
+            .filter(|_| index < self.components.into())?;
+        let components = self.sampling.get(..self.components.into())?;
+        let max_h = components.iter().map(|it| it.0).max()?;
+        let max_v = components.iter().map(|it| it.1).max()?;
+        let (width, height) = (self.width, self.height);
+        let size =
+            |n: u32, f: u8, max: u8| (u64::from(n) * u64::from(f)).div_ceil(u64::from(max)) as u32;
+        Some((size(width, h, max_h), size(height, v, max_v)))
     }
 
     /// The size of the image decoded at `eighths / 8` (1 to 8; others are clamped), rounded up

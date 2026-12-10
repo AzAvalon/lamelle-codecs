@@ -1,11 +1,13 @@
 //! The inverse DCT: from dequantized coefficients to samples (jidctint.c, jidctred.c).
 
 mod islow;
+mod islow12;
 mod lanes;
 mod scaled;
 mod transform;
 mod weights;
 
+pub(crate) use islow12::inverse_transform_12;
 pub(crate) use transform::inverse_transform;
 #[cfg(all(test, feature = "simd"))]
 pub(crate) use transform::inverse_transform_scalar;

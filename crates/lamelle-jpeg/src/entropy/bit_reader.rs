@@ -18,6 +18,9 @@ pub(crate) struct Window<'i, 'a> {
     limit: usize,
     /// 64 bits before `end`.
     low_mark: usize,
+    /// Whether a code matched no code of its table, or a restart marker was not the one
+    /// expected: what libjpeg warns of, and strict decoding refuses.
+    pub(crate) is_corrupt: bool,
 }
 
 /// The read state, separate from [`Window`] so that loops keep it in registers.
@@ -36,6 +39,7 @@ impl<'i, 'a> Window<'i, 'a> {
             end: 0,
             limit: 0,
             low_mark: 0,
+            is_corrupt: false,
         }
     }
 
@@ -97,7 +101,7 @@ impl<'i, 'a> Window<'i, 'a> {
 
     /// Empties the window. Returns false if the marker is missing, so that no data follows.
     pub(crate) fn skip_restart_marker(&mut self, number: u8) -> bool {
-        self.input.restart(number);
+        self.is_corrupt |= !self.input.restart(number);
         let stale = self.bytes.get_mut(..self.end / 8);
         stale.unwrap_or_default().fill(0);
         (self.end, self.limit, self.low_mark) = (0, 0, 0);

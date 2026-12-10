@@ -37,6 +37,42 @@ pub enum ColorTransform {
     YCbCr,
 }
 
+/// The most an image may take, checked from its headers before anything is allocated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct Limits {
+    /// Pixels of the frame (width times height). No limit by default: the caller's buffer
+    /// holds them.
+    pub max_pixels: u64,
+    /// Bytes that the decoder allocates for itself: the rows of samples it works on and, for
+    /// progressive and other multi-scan images, the coefficients of the whole frame. 1 GiB by
+    /// default.
+    pub max_memory: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_pixels: u64::MAX,
+            max_memory: 1 << 30,
+        }
+    }
+}
+
+impl Limits {
+    #[must_use]
+    pub const fn with_max_pixels(mut self, pixels: u64) -> Self {
+        self.max_pixels = pixels;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_max_memory(mut self, bytes: u64) -> Self {
+        self.max_memory = bytes;
+        self
+    }
+}
+
 /// What [`Decoder::decode_into`](crate::Decoder::decode_into) produces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -46,6 +82,14 @@ pub struct DecodeOptions {
     /// decoding). A lossless image keeps its size.
     pub scale_eighths: u8,
     pub color_transform: ColorTransform,
+    /// Scan data that ends early or is corrupt (a code no table has, a wrong restart marker) is
+    /// an error. On by default. Off, the decoder does what libjpeg-turbo does after its warning:
+    /// the rest of the image is grey, or keeps what earlier scans gave it.
+    pub strict: bool,
+    /// The largest frame the caller expects, such as the tile size of a TIFF file: a frame
+    /// header that declares more is an error ([`crate::Error::FrameTooLarge`]).
+    pub max_frame: Option<(u32, u32)>,
+    pub limits: Limits,
 }
 
 impl Default for DecodeOptions {
@@ -61,6 +105,12 @@ impl DecodeOptions {
             format,
             scale_eighths: 8,
             color_transform: ColorTransform::Auto,
+            strict: true,
+            max_frame: None,
+            limits: Limits {
+                max_pixels: u64::MAX,
+                max_memory: 1 << 30,
+            },
         }
     }
 
@@ -74,6 +124,26 @@ impl DecodeOptions {
     #[must_use]
     pub const fn with_color_transform(mut self, transform: ColorTransform) -> Self {
         self.color_transform = transform;
+        self
+    }
+
+    /// Strict (the default) or lenient decoding of scan data: see [`Self::strict`].
+    #[must_use]
+    pub const fn with_strict(mut self, strict: bool) -> Self {
+        self.strict = strict;
+        self
+    }
+
+    /// Refuses frames wider than `width` or higher than `height`.
+    #[must_use]
+    pub const fn with_max_frame(mut self, width: u32, height: u32) -> Self {
+        self.max_frame = Some((width, height));
+        self
+    }
+
+    #[must_use]
+    pub const fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
         self
     }
 }
