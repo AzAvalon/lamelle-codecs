@@ -257,29 +257,12 @@ impl HuffmanTable {
         let most = (LOOKUPS as u32 * self.pair_log) as isize;
         let filler = u32::from(*self.fillers.at(0));
         loop {
-            let rounds = (0..N)
-                .map(|stream| {
-                    let bits = *ats.at(stream) - *starts.at(stream) - 64;
-                    let by_bits = if bits < 0 { 0 } else { bits / most + 1 };
-                    let left = outs.at(stream).len() - *written.at(stream);
-                    (by_bits as usize).min(left / (2 * LOOKUPS))
-                })
-                .min()
-                .unwrap_or(0);
+            let rounds = rounds((starts, ats), (outs, written), most, 2 * LOOKUPS);
             if rounds == 0 {
                 return;
             }
             for _ in 0..rounds {
-                let mut bits = [0u64; N];
-                for stream in 0..N {
-                    let at = *ats.at(stream);
-                    let top = ((at - 1) >> 3) as usize;
-                    let word = src
-                        .get(top.wrapping_sub(7)..top + 1)
-                        .and_then(<[u8]>::first_chunk);
-                    let word = u64::from_le_bytes(word.copied().unwrap_or_default());
-                    *bits.at_mut(stream) = word << (7 - ((at - 1) & 7));
-                }
+                let mut bits: [u64; N] = core::array::from_fn(|it| below(src, *ats.at(it)));
                 let mut symbols = [[0u8; 2 * LOOKUPS + 2]; N];
                 let mut counts = [0usize; N];
                 for _ in 0..LOOKUPS {
@@ -325,30 +308,12 @@ impl HuffmanTable {
         let most = ROUND as isize * self.log as isize;
         loop {
             // So many rounds stay within every stream's bits and output.
-            let rounds = (0..N)
-                .map(|stream| {
-                    let bits = *ats.at(stream) - *starts.at(stream) - 64;
-                    let by_bits = if bits < 0 { 0 } else { bits / most + 1 };
-                    let left = outs.at(stream).len() - *written.at(stream);
-                    (by_bits as usize).min(left / ROUND)
-                })
-                .min()
-                .unwrap_or(0);
+            let rounds = rounds((starts, ats), (outs, written), most, ROUND);
             if rounds == 0 {
                 return;
             }
             for _ in 0..rounds {
-                let mut bits = [0u64; N];
-                for stream in 0..N {
-                    let at = *ats.at(stream);
-                    // The 8 bytes that end with the one of bit `at - 1`, that bit at the top.
-                    let top = ((at - 1) >> 3) as usize;
-                    let word = src
-                        .get(top.wrapping_sub(7)..top + 1)
-                        .and_then(<[u8]>::first_chunk);
-                    let word = u64::from_le_bytes(word.copied().unwrap_or_default());
-                    *bits.at_mut(stream) = word << (7 - ((at - 1) & 7));
-                }
+                let mut bits: [u64; N] = core::array::from_fn(|it| below(src, *ats.at(it)));
                 let mut symbols = [[0u8; ROUND]; N];
                 for symbol in 0..ROUND {
                     for stream in 0..N {
@@ -369,4 +334,35 @@ impl HuffmanTable {
             }
         }
     }
+}
+
+/// The 8 bytes of `src` that end with the one of bit `at - 1`, that bit at the top. `at` is at
+/// least 64.
+#[inline(always)]
+fn below(src: &[u8], at: isize) -> u64 {
+    let top = ((at - 1) >> 3) as usize;
+    let word = src
+        .get(top.wrapping_sub(7)..top + 1)
+        .and_then(<[u8]>::first_chunk);
+    u64::from_le_bytes(word.copied().unwrap_or_default()) << (7 - ((at - 1) & 7))
+}
+
+/// How many rounds every stream has room for: rounds of at most `most` bits, each stream keeping
+/// 64 bits above its start, and of at most `per_round` symbols, within each stream's output.
+#[inline(always)]
+fn rounds<const N: usize>(
+    (starts, ats): (&[isize; N], &[isize; N]),
+    (outs, written): (&[&mut [u8]; N], &[usize; N]),
+    most: isize,
+    per_round: usize,
+) -> usize {
+    (0..N)
+        .map(|stream| {
+            let bits = *ats.at(stream) - *starts.at(stream) - 64;
+            let by_bits = if bits < 0 { 0 } else { bits / most + 1 };
+            let left = outs.at(stream).len() - *written.at(stream);
+            (by_bits as usize).min(left / per_round)
+        })
+        .min()
+        .unwrap_or(0)
 }
