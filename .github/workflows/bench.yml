@@ -7,8 +7,9 @@ name: Benchmark
 #
 #   arm64   GitHub's 4-vCPU Arm runner (ubuntu-26.04-arm), the reference, as in lamelle;
 #   x86-64  GitHub's x86-64 runner (ubuntu-26.04): the AVX2 kernels;
-#   wasm    the same x86-64 runner, the decoders built for wasm32-wasip1 (with and without
-#           simd128) and run by Node.js 24, the CI image's (`make bench-wasm`), scenario "rgb wasm32".
+#   wasm    the same x86-64 runner, the decoders built for wasm32-wasip1 (simd128, simd128 with
+#           relaxed-simd, neither) and run by the CI image's Node.js 24 (`make bench-wasm`),
+#           scenario "rgb wasm32".
 #
 # Runs: every push to develop, every published release, a pull request carrying the label
 # `bench`, and by hand. Runs compare with each other only within one job: GitHub's runners are

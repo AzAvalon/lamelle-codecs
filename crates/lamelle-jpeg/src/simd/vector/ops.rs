@@ -42,7 +42,10 @@ pub(crate) trait Simd<const L: usize>: Copy {
     /// The bytes of each part of `v` picked by `table` (`pshufb`); an index with its top bit set
     /// gives 0. The default goes through memory (SSE2 has no byte shuffle).
     #[cfg_attr(
-        any(target_arch = "aarch64", target_arch = "wasm32"),
+        any(
+            target_arch = "aarch64",
+            all(target_arch = "wasm32", target_feature = "simd128")
+        ),
         expect(
             dead_code,
             reason = "for the generic fused kernel, which arm64 does not use and WebAssembly \
@@ -67,7 +70,10 @@ pub(crate) trait Simd<const L: usize>: Copy {
     /// 16-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]`, `a` unsigned bytes, `b` signed
     /// (`pmaddubsw`); the callers' sums never saturate.
     #[cfg_attr(
-        any(target_arch = "aarch64", target_arch = "wasm32"),
+        any(
+            target_arch = "aarch64",
+            all(target_arch = "wasm32", target_feature = "simd128")
+        ),
         expect(
             dead_code,
             reason = "for the generic fused kernel, which arm64 does not use and WebAssembly \

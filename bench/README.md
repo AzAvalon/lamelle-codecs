@@ -31,11 +31,12 @@ An external's id is `<lib>` or `<lib>@<variant>` (the row's `lib` and `variant`)
 
 ## WebAssembly
 
-`make bench-wasm` builds the bench binary for wasm32-wasip1 twice (with and without simd128) and
-runs it under Node.js 24 or newer (`tools/wasi-run.mjs`, no other runtime or older Node) as external decoders of the
-native harness: `lamelle-jpeg` (variant `simd`, then `scalar` for the build without simd128),
-`zune-jpeg` and `petunia-jpeg`, on the same corpora, pixels checked against libjpeg-turbo's
-hashes. Its rows have the scenario `rgb wasm32` (a section of its own on the site), results in
+`make bench-wasm` builds the bench binary for wasm32-wasip1 three times (simd128, simd128 with
+relaxed-simd, neither) and runs it under Node.js 24 or newer (`tools/wasi-run.mjs`, no other
+runtime or older Node) as external decoders of the native harness: `lamelle-jpeg` (variant `simd`,
+`relaxed` for the relaxed-simd build, `scalar` for the build without simd128), `zune-jpeg` and
+`petunia-jpeg`, on the same corpora, pixels checked against libjpeg-turbo's hashes. Its rows have
+the scenario `rgb wasm32` (a section of its own on the site), results in
 `BENCH_WASM_OUT` (default `target/bench-wasm`).
 
 ## More than 8 bits

@@ -48,12 +48,13 @@ test-isa:
 ## Node.js 24 or newer runs the WebAssembly targets (the only runtime measured and tested).
 NODE_CHECK = node -e 'if (+process.versions.node.split(".")[0] < 24) { console.error("Node.js 24 or newer is needed, found " + process.version); process.exit(1) }'
 
-## The tests compiled to WebAssembly (wasm32-wasip1), with and without SIMD, run by Node.js 24.
+## The tests compiled to WebAssembly (wasm32-wasip1), with SIMD, with SIMD and relaxed-simd, and
+## without, run by Node.js 24.
 test-wasm:
 	$(NODE_CHECK)
-	for simd in +simd128 -simd128; do \
+	for simd in +simd128 +simd128,+relaxed-simd -simd128; do \
 		CARGO_TARGET_WASM32_WASIP1_RUNNER="node $(CURDIR)/tools/wasi-run.mjs" RUSTFLAGS="-C target-feature=$$simd" \
-			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1; \
+			cargo test --release -p lamelle-jpeg --all-features --target wasm32-wasip1 || exit 1; \
 	done
 
 ## Pixels against libjpeg-turbo (the turbojpeg crate, built from source: needs cmake and nasm) on
@@ -71,9 +72,11 @@ test-baseline-cpu:
 test-32bit:
 	cargo nextest run -p lamelle-jpeg --target i686-unknown-linux-gnu --all-features --no-fail-fast
 
-## The other targets build: WebAssembly with and without SIMD, Linux and Apple arm64.
+## The other targets build: WebAssembly with SIMD (and relaxed-simd) and without, Linux and Apple
+## arm64.
 check-targets:
 	cargo clippy -p lamelle-jpeg --all-features --target wasm32-unknown-unknown -- -D warnings
+	RUSTFLAGS="-C target-feature=+simd128,+relaxed-simd" cargo clippy -p lamelle-jpeg --all-features --target wasm32-unknown-unknown -- -D warnings
 	RUSTFLAGS="-C target-feature=-simd128" cargo check -p lamelle-jpeg --all-features --target wasm32-unknown-unknown
 	cargo clippy -p lamelle-jpeg --all-features --target aarch64-unknown-linux-gnu -- -D warnings
 	cargo clippy -p lamelle-jpeg --all-features --target aarch64-apple-darwin -- -D warnings
@@ -156,18 +159,21 @@ bench:
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
 
 ## The same on WebAssembly (wasm32-wasip1) under Node.js 24 (tools/wasi-run.mjs): lamelle-jpeg with
-## and without simd128, zune-jpeg and petunia-jpeg, as external decoders of the native harness
+## simd128, with simd128 and relaxed-simd, and without either, zune-jpeg and petunia-jpeg, as external decoders of the native harness
 ## (pixels checked against libjpeg-turbo's hashes), scenario "rgb wasm32". Results in
 ## BENCH_WASM_OUT.
 WASM_BENCH = target/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 WASM_BENCH_SCALAR = target/wasm-scalar/wasm32-wasip1/release/lamelle-codecs-bench.wasm
+WASM_BENCH_RELAXED = target/wasm-relaxed/wasm32-wasip1/release/lamelle-codecs-bench.wasm
 bench-wasm:
 	$(NODE_CHECK)
 	cargo build --release --locked -p lamelle-codecs-bench
 	RUSTFLAGS="-C target-feature=+simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1
 	RUSTFLAGS="-C target-feature=-simd128" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-scalar
+	RUSTFLAGS="-C target-feature=+simd128,+relaxed-simd" cargo build --release --locked -p lamelle-codecs-bench --target wasm32-wasip1 --target-dir target/wasm-relaxed
 	mkdir -p $(BENCH_WASM_OUT)/bin
-	for side in lamelle-jpeg@simd:$(WASM_BENCH):lamelle-jpeg lamelle-jpeg@scalar:$(WASM_BENCH_SCALAR):lamelle-jpeg \
+	for side in lamelle-jpeg@simd:$(WASM_BENCH):lamelle-jpeg lamelle-jpeg@relaxed:$(WASM_BENCH_RELAXED):lamelle-jpeg \
+		lamelle-jpeg@scalar:$(WASM_BENCH_SCALAR):lamelle-jpeg \
 		zune-jpeg:$(WASM_BENCH):zune-jpeg petunia-jpeg:$(WASM_BENCH):petunia-jpeg; do \
 		IFS=: read -r id wasm decoder <<< "$$side"; \
 		printf '#!/bin/sh\nexec node --no-warnings %s %s external %s "$$@"\n' \
@@ -177,8 +183,8 @@ bench-wasm:
 	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --decoders none --scenario "rgb wasm32" \
 		--rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
-		$(foreach d,lamelle-jpeg@simd lamelle-jpeg@scalar zune-jpeg petunia-jpeg,--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
-		--flags "$$(rustc -V), wasm32-wasip1 (+simd128 / -simd128), Node.js $$(node -v)" --out $(BENCH_WASM_OUT)
+		$(foreach d,lamelle-jpeg@simd lamelle-jpeg@relaxed lamelle-jpeg@scalar zune-jpeg petunia-jpeg,--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
+		--flags "$$(rustc -V), wasm32-wasip1 (+simd128 / +simd128,+relaxed-simd / -simd128), Node.js $$(node -v)" --out $(BENCH_WASM_OUT)
 
 ## The bench site from BENCH_OUT alone (no history), in target/site, as the pages job writes it.
 bench-site:

@@ -44,7 +44,9 @@ as NDPI and VMS readers do, decodes like any other stream.
 
 All unsafe code is in the `simd` module, the vector kernels (SSE2 and AVX2 chosen at run time,
 NEON, WebAssembly SIMD). Build with `default-features = false` for a crate with no unsafe code
-at all; the pixels are the same, only slower.
+at all; the pixels are the same, only slower. On WebAssembly, `-C target-feature=+relaxed-simd`
+(with `+simd128`) is a few percent faster where the runtime has it (Chrome, Node.js); the pixels
+stay the same on every host.
 
 The sparse inverse DCT follows an idea of [petunia](https://github.com/ymvk/petunia) (MPL-2.0);
 no code is copied.
