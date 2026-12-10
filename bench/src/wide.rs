@@ -1,6 +1,7 @@
 //! The benchmark of images of more than 8 bits (12-bit DCT, lossless up to 16 bits): lamelle-jpeg
 //! (`decode_into_u16`) against libjpeg-turbo (`tj3Decompress12()`, `tj3Decompress16()`), the only
-//! other decoder that reads them. RGB samples into a buffer, in one process: each round times
+//! other decoder that reads them. RGB samples into a buffer (gray for images of one component,
+//! as libjpeg-turbo converts no lossless image), in one process: each round times
 //! each decoder in turn (two warm-up passes, then the median of `reps` passes), the median of the
 //! rounds is kept. The samples are compared first and must be identical.
 #![cfg(not(target_family = "wasm"))]
@@ -21,14 +22,22 @@ fn decode(
     tile: &Tile,
     out: &mut Vec<u16>,
 ) -> Result<(), Error> {
+    let header = lamelle.read_header(&tile.data)?;
+    let (format, channels) = match header.components {
+        1 => (lamelle_jpeg::PixelFormat::Gray, 1),
+        _ => (lamelle_jpeg::PixelFormat::Rgb, 3),
+    };
     if decoder == 0 {
-        let header = lamelle.read_header(&tile.data)?;
-        let stride = 3 * header.width as usize;
+        let stride = channels * header.width as usize;
         out.resize(stride * header.height as usize, 0);
-        let options = lamelle_jpeg::DecodeOptions::new(lamelle_jpeg::PixelFormat::Rgb);
+        let options = lamelle_jpeg::DecodeOptions::new(format);
         lamelle.decode_into_u16(&tile.data, &options, out, stride)?;
     } else {
-        *out = turbo.decode_wide(&tile.data, Format::Rgb)?;
+        let format = match channels {
+            1 => Format::Gray,
+            _ => Format::Rgb,
+        };
+        *out = turbo.decode_wide(&tile.data, format)?;
     }
     Ok(())
 }
@@ -45,7 +54,8 @@ pub fn run(dir: &Path, rounds: usize, reps: usize) -> Result<(Vec<Vec<f64>>, f64
         if ours != theirs {
             return Err(format!("{}: samples differ from libjpeg-turbo's", tile.name).into());
         }
-        mpix += ours.len() as f64 / 3e6;
+        let header = lamelle.read_header(&tile.data)?;
+        mpix += f64::from(header.width) * f64::from(header.height) / 1e6;
     }
     let mut times = vec![Vec::new(); DECODERS.len()];
     let mut out = Vec::new();
