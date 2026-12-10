@@ -148,7 +148,7 @@ GitHub's runners.
   WebAssembly is wasm32-wasip1, built with and without simd128.
 - **Decoders:** lamelle-zstd, which picks its kernels at run time (assembly and vectors on x86-64
   and aarch64), and the same capped at its portable safe code (`LAMELLE_ZSTD_SIMD=scalar`, the
-  code of WebAssembly and of the build without `simd`). libzstd 1.5.7 through the zstd crate
+  code of WebAssembly and of the build without `simd`). libzstd 1.6.0 through the zstd crate
   0.14.5, a reused context. ruzstd 0.9.1 and petunia-zstd 0.1.2, each the latest release, a
   reused decoder. Bun's zstd decoder at commit fdefac45 is a local build, not a crate (Rust
   nightly-2026-11-14, fat LTO, `target-cpu=x86-64-v3` on x86-64), run as an external command;

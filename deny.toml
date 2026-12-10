@@ -23,9 +23,15 @@ allow = [
 # MPL-2.0 (file-level copyleft): petunia-jpeg and petunia-zstd are dependencies of the unpublished
 # benchmark only (bench/), never of a decoder, and none of their code is copied into this
 # repository.
+#
+# BSD-3-Clause (and BSD-2-Clause for zstd-sys): libzstd through the zstd crate, the reference of
+# lamelle-zstd's tests (dev-dependency) and of the benchmark, never linked into a decoder.
 exceptions = [
     { name = "petunia-jpeg", allow = ["MPL-2.0"] },
     { name = "petunia-zstd", allow = ["MPL-2.0"] },
+    { name = "zstd", allow = ["BSD-3-Clause"] },
+    { name = "zstd-safe", allow = ["BSD-3-Clause"] },
+    { name = "zstd-sys", allow = ["BSD-3-Clause", "BSD-2-Clause"] },
 ]
 
 [licenses.private]

@@ -118,7 +118,7 @@ frame each:
 |---|---|---|
 | `czi-zstd0` | 1 | the SlidePreview subblock of Zeiss-5-SlidePreview-Zstd0.czi (a slide of the bucket, from OpenSlide's test data): 4.6 MB of 16-bit BGR, as the slide stores it |
 | `czi-zstd1` | 1 | the same of Zeiss-5-SlidePreview-Zstd1-HiLo.czi (bytes split into high and low planes before zstd) |
-| `gray16-l01`, `-l03`, `-l09`, `-l19` | 1 | channel 0 of `czi-zstd0` (1.5 MB of 16-bit gray), compressed by libzstd 1.5.7 at levels 1, 3, 9, 19 (one shot: content size in the header) |
+| `gray16-l01`, `-l03`, `-l09`, `-l19` | 1 | channel 0 of `czi-zstd0` (1.5 MB of 16-bit gray), compressed by libzstd 1.6.0 at levels 1, 3, 9, 19 (one shot: content size in the header) |
 | `gray16-l03-checksum` | 1 | the same at level 3, with a checksum |
 | `tiff-l3`, `tiff-l9` | 199 | 8-bit RGB tiles with tissue, decoded from JPEG tiles of `corpus.tsv` (svs 256 x 256, ndpi strips and bif images cut into 256 x 256 and 512 x 512, philips 512 x 512), compressed per tile as libtiff's ZSTD codec writes them: streamed (`ZSTD_initCStream` at the level, `ZSTD_compressStream`, `ZSTD_endStream`), so no content size, no checksum, the level's default window; levels 3 and 9 |
 | `tiff-l3-checksum` | 50 | every fourth of those, level 3, with a checksum |
