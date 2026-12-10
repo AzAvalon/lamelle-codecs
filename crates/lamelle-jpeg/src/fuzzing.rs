@@ -182,11 +182,11 @@ mod tests {
                 paths.sort();
                 // Miri (15 s for a 2 KiB file, 2 minutes for 16 KiB): files of at most 4 KiB, one
                 // seed per target, so the decode paths keep UB coverage in about a minute
-                if cfg!(miri) {
-                    paths.retain(|path| std::fs::metadata(path).unwrap().len() <= 4096);
-                    if kind == "seeds" {
-                        paths.truncate(1);
-                    }
+                let max_bytes = if cfg!(miri) { 4096 } else { u64::MAX };
+                let max_seeds = if cfg!(miri) { 1 } else { usize::MAX };
+                paths.retain(|path| std::fs::metadata(path).unwrap().len() <= max_bytes);
+                if kind == "seeds" {
+                    paths.truncate(max_seeds);
                 }
                 for path in paths {
                     run(&std::fs::read(path).unwrap());
