@@ -171,16 +171,34 @@ impl StepTables {
         }
 
         let with_pairs = data_len >= MIN_LEN_FOR_PAIRS;
-        for (nth, component) in scan.components().iter().enumerate() {
-            let key = Key {
+        let mut keys = [None; MAX_COMPONENTS];
+        for (key, component) in keys.iter_mut().zip(scan.components()) {
+            *key = Some(Key {
                 dc: *find(&tables.dc, &STANDARD_DC, component.dc_table)?,
                 ac: *find(&tables.ac, &STANDARD_AC, component.ac_table)?,
                 with_pairs,
+            });
+        }
+        // Room for every pair of the scan, so that none is dropped while it is being set up.
+        let missing = keys
+            .iter()
+            .flatten()
+            .filter(|key| !self.keys.contains(key))
+            .count();
+        if self.keys.len() + missing > KEPT {
+            self.keys.clear();
+        }
+        let mut first = None;
+        for (nth, key) in keys.iter().enumerate() {
+            let index = match key {
+                Some(key) => match self.keys.iter().position(|it| it == key) {
+                    Some(index) => index,
+                    None => self.build(*key)?,
+                },
+                // Not in the scan: any valid pair.
+                None => first.ok_or(Error::Internal)?,
             };
-            let index = match self.keys.iter().position(|it| *it == key) {
-                Some(index) => index,
-                None => self.build(key)?,
-            };
+            first.get_or_insert(index);
             *wrapped_mut(&mut self.by_component, nth) = index;
         }
         Ok(())
@@ -188,9 +206,6 @@ impl StepTables {
 
     /// Returns the index of the new pair.
     fn build(&mut self, key: Key) -> Result<usize> {
-        if self.keys.len() == KEPT {
-            self.keys.clear();
-        }
         // Drops a pair whose building failed: the tables stay two per key.
         self.tables.truncate(2 * self.keys.len());
         self.keys.try_reserve(1)?;
