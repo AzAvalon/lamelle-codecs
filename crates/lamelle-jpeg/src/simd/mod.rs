@@ -18,6 +18,8 @@ mod color;
 mod dispatch;
 mod fused;
 mod idct;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod idct_avx2;
 mod idct_dispatch;
 mod isa;
 mod rows;

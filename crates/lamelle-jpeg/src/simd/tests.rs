@@ -290,3 +290,59 @@ fn neon_kernels_are_the_scalar_code() {
 fn simd128_kernels_are_the_scalar_code() {
     check(super::vector::Wasm);
 }
+
+/// [`blocks`], and the same with only some coefficients kept: the DC alone, one column or row,
+/// the top-left 4 by 4, one coefficient: the shapes the kernels pick shortcuts for.
+fn sparse_blocks() -> Vec<Block> {
+    let keeps: [fn(usize) -> bool; 6] = [
+        |k| k == 0,
+        |k| k % 8 == 0,
+        |k| k < 8,
+        |k| k / 8 < 4 && k % 8 < 4,
+        |k| k / 8 < 2 && k % 8 < 2,
+        |k| k == 0 || k == 36,
+    ];
+    let mut out = blocks();
+    let some: Vec<Block> = out.iter().step_by(7).copied().collect();
+    for keep in keeps {
+        out.extend(some.iter().map(|block| {
+            Block(core::array::from_fn(
+                |k| if keep(k) { block.0[k] } else { 0 },
+            ))
+        }));
+    }
+    let mut random = Random(0x5EED);
+    for _ in 0..2000 {
+        let mut block = Block([0; 64]);
+        let k = (random.next() % 64) as usize;
+        block.0[k] = (random.next() % 4096) as i16 - 2048;
+        out.push(block);
+    }
+    out
+}
+
+/// What the dispatch picks on this processor (at most `LAMELLE_JPEG_SIMD`), on rows of blocks.
+#[test]
+fn dispatched_transform_is_the_scalar_code() {
+    let blocks = sparse_blocks();
+    for quant in &quants() {
+        for size in [8, 4, 2] {
+            for row in blocks.chunks(37) {
+                let stride = size * row.len() + 3;
+                let mut expected = vec![0; stride * size];
+                inverse_transform_scalar(row, quant, size, &mut expected, stride).unwrap();
+                let mut got = vec![0; stride * size];
+                let mut out = super::Out {
+                    samples: &mut got,
+                    stride,
+                    size,
+                    misfit: false,
+                };
+                if super::inverse_transform(size, row, quant, &mut out) {
+                    assert!(!out.misfit);
+                    assert_eq!(got, expected, "size {size}");
+                }
+            }
+        }
+    }
+}

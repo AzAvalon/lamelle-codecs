@@ -38,18 +38,18 @@ const fn pairs<const H: usize>(halves: [[i16; 8]; H]) -> [[[i16; 2]; 4]; H] {
     pairs
 }
 
-pub(crate) static WEIGHTS_8: Weights<4> = {
-    const HALVES: [[i16; 8]; 4] = [
-        [8192, 11363, 10703, 9633, 8192, 6437, 4433, 2260],
-        [8192, 9633, 4433, -2259, -8192, -11362, -10704, -6436],
-        [8192, 6437, -4433, -11362, -8192, 2261, 10704, 9633],
-        [8192, 2260, -10703, -6436, 8192, 9633, -4433, -11363],
-    ];
-    Weights {
-        pairs: pairs(HALVES),
-        quarter_pairs: quarter_pairs(HALVES),
-        doubles_dc: false,
-    }
+/// For samples 0 to 3 of 8: the weight of each coefficient (samples 7 to 4 negate the odd ones).
+pub(crate) const HALVES_8: [[i16; 8]; 4] = [
+    [8192, 11363, 10703, 9633, 8192, 6437, 4433, 2260],
+    [8192, 9633, 4433, -2259, -8192, -11362, -10704, -6436],
+    [8192, 6437, -4433, -11362, -8192, 2261, 10704, 9633],
+    [8192, 2260, -10703, -6436, 8192, 9633, -4433, -11363],
+];
+
+pub(crate) static WEIGHTS_8: Weights<4> = Weights {
+    pairs: pairs(HALVES_8),
+    quarter_pairs: quarter_pairs(HALVES_8),
+    doubles_dc: false,
 };
 
 pub(crate) static WEIGHTS_4: Weights<2> = {
@@ -74,7 +74,7 @@ pub(crate) static WEIGHTS_2: Weights<1> = {
 };
 
 /// Rounding, and `128 << 5` plus the rounding of pass 2, in column 0 (as [`crate::idct`]).
-const CENTER_AND_ROUND: i32 = (128 << 5) + 16;
+pub(crate) const CENTER_AND_ROUND: i32 = (128 << 5) + 16;
 
 /// Transposes 8 rows of 8 16-bit lanes.
 #[inline(always)]

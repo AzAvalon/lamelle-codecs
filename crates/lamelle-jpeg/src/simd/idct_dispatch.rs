@@ -145,7 +145,7 @@ fn sparsity(block: &Block) -> Sparsity {
 
 /// The sample of a block with only a DC coefficient: its rounded mean (as the scalar code).
 #[inline(always)]
-fn flat_sample(block: &Block, quant: &Block) -> u8 {
+pub(super) fn flat_sample(block: &Block, quant: &Block) -> u8 {
     let dc = block.0[0].wrapping_mul(quant.0[0]);
     let mean = ((i32::from(dc) + 4) >> 3) + 128;
     mean.clamp(0, 255) as u8
@@ -255,6 +255,11 @@ pub(crate) fn inverse_transform(
     match Isa::current() {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Isa::Avx2 => match Avx2::detect() {
+            Some(_) if size == 8 => {
+                // SAFETY: the processor has AVX2 (`Avx2::detect`).
+                unsafe { super::idct_avx2::transform_8(blocks, quant, out) };
+                true
+            }
             // SAFETY: the processor has AVX2 (`Avx2::detect`).
             Some(s) => unsafe { avx2(s, size, blocks, quant, out) },
             None => false,
