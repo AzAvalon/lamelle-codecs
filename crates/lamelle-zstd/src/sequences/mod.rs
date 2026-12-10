@@ -8,8 +8,8 @@ use crate::destination::{Destination, OVERSHOOT};
 use crate::error::{Error, Result};
 use crate::format::CodeKind;
 use crate::literals::LITERALS_PADDING;
-use crate::reader::{Reader, Sequence, decode};
-use crate::tables::{LITERAL_LENGTH, MATCH_LENGTH, OFFSET, ROWS_MAX, Tables};
+use crate::reader::{Entries, Entry, Reader, Sequence, decode_portable};
+use crate::tables::{LITERAL_LENGTH, MATCH_LENGTH, OFFSET, Tables};
 
 pub(crate) use descriptions::{predefined_tables, read_rle_table, read_table};
 
@@ -66,17 +66,98 @@ pub(crate) fn run_one(
     Ok(ends)
 }
 
-/// Until the source is used up.
+/// Until the source is used up: in batches, decoded first and then written, as long as they
+/// are valid and the quick copies have room, else one by one.
 fn run_one_by_one(
     reader: &mut Reader<'_>,
     literals: [&[u8]; 2],
     destination: &mut Destination<'_, '_>,
 ) -> Result<(usize, usize)> {
     let mut positions = (0, destination.position());
-    while let Some(sequence) = run_quickly(reader, literals, destination, &mut positions) {
-        positions = run_one(&sequence, positions, literals, destination)?;
+    let mut batch = [Sequence::default(); BATCH];
+    // For a few, the entries are not worth making.
+    let entries = (reader.left >= BATCH).then(|| entries_of(reader.tables));
+    loop {
+        let count = match &entries {
+            Some(entries) => decode_batch(reader, entries, &mut batch),
+            None => {
+                let mut count = 0;
+                while count < BATCH
+                    && reader.bits_left() >= 0
+                    && let Some(sequence) = reader.next()
+                {
+                    *batch.at_mut(count) = sequence;
+                    count += 1;
+                }
+                count
+            }
+        };
+        let decoded = batch.get(..count).unwrap_or_default();
+        let written = write_batch(decoded, literals, destination, &mut positions);
+        for sequence in decoded.get(written..).unwrap_or_default() {
+            positions = run_one(sequence, positions, literals, destination)?;
+        }
+        if count < BATCH {
+            return Ok(positions);
+        }
     }
-    Ok(positions)
+}
+
+/// The entries of `tables`, for the states that they have.
+fn entries_of([literal_lengths, offsets, match_lengths]: [&Tables; 3]) -> Box<Entries> {
+    fn fill(to: &mut [Entry], tables: &Tables, kind: usize) {
+        let states = 1usize << tables.log(kind);
+        for (state, entry) in to.iter_mut().enumerate().take(states) {
+            *entry = Entry::new(tables.row(kind, state), kind);
+        }
+    }
+    let mut entries = Box::new(Entries {
+        literal_lengths: [Entry::default(); _],
+        offsets: [Entry::default(); _],
+        match_lengths: [Entry::default(); _],
+    });
+    fill(
+        &mut entries.literal_lengths,
+        literal_lengths,
+        LITERAL_LENGTH,
+    );
+    fill(&mut entries.offsets, offsets, OFFSET);
+    fill(&mut entries.match_lengths, match_lengths, MATCH_LENGTH);
+    entries
+}
+
+/// How many sequences are decoded before they are written. Decoding ahead does not change what
+/// is written; a block that fails is decoded again to tell why.
+const BATCH: usize = 64;
+
+/// Decodes up to `BATCH` sequences into `batch`, as the reader would, while the source is not
+/// overread. Returns how many.
+#[inline(never)]
+fn decode_batch(
+    reader: &mut Reader<'_>,
+    entries: &Entries,
+    batch: &mut [Sequence; BATCH],
+) -> usize {
+    let src = reader.src;
+    let (mut end, mut states, left) = (reader.bits_left, reader.states, reader.left);
+    let mut repeats = reader.repeats;
+    let most = left.min(BATCH);
+    let mut count = 0;
+    while count < most && end >= 0 {
+        count += 1;
+        let has_next = count != left;
+        let sequence = decode_portable(
+            entries,
+            src,
+            (&mut end, &mut states),
+            has_next,
+            &mut repeats,
+        );
+        *batch.at_mut(count - 1) = sequence;
+    }
+    (reader.bits_left, reader.states, reader.left, reader.repeats) =
+        (end, states, left - count, repeats);
+    count
 }
 
 /// What a quick copy may write behind its end.
@@ -214,42 +295,23 @@ fn write_planned(tape: &mut [u8], padded: &[u8], planned: Planned) {
     }
 }
 
-/// Runs sequences as [`run_one`] would, with copies of 16 and 32 bytes (8 for near matches),
-/// while they are valid and leave room for that behind them on the tape and in the literals.
-/// Returns the first that does not, which `run_one` runs; `None` once the source is used up.
-#[inline(always)]
-fn run_quickly(
-    reader: &mut Reader<'_>,
+/// Writes the first `sequences` as [`run_one`] would, with copies of 16 and 32 bytes (8 for near
+/// matches), while they are valid and leave room for that behind them on the tape and in the
+/// literals. Returns how many; [`run_one`] runs the next, which does not.
+#[inline(never)]
+fn write_batch(
+    sequences: &[Sequence],
     [padded, literals]: [&[u8]; 2],
     destination: &mut Destination<'_, '_>,
     positions: &mut (usize, usize),
-) -> Option<Sequence> {
+) -> usize {
     debug_assert!(padded.len() <= literals.len() + LITERALS_PADDING);
     let end_max = destination.end();
     let tape = destination.tape();
     let room_end = tape.len().saturating_sub(2 * WIDE).min(end_max);
-    let [literal_lengths, offsets, match_lengths] = reader.tables;
-    let (Some(literal_lengths), Some(offsets), Some(match_lengths)) = (
-        literal_lengths.rows_of::<ROWS_MAX>(LITERAL_LENGTH),
-        offsets.rows_of::<{ ROWS_MAX / 2 }>(OFFSET),
-        match_lengths.rows_of::<ROWS_MAX>(MATCH_LENGTH),
-    ) else {
-        return if reader.bits_left() >= 0 {
-            reader.next()
-        } else {
-            None
-        };
-    };
-    let src = reader.src;
-    let (mut end, mut states, mut left) = (reader.bits_left, reader.states, reader.left);
-    let mut repeats = reader.repeats;
     let (mut literal_start, mut start) = *positions;
-    let mut pending = None;
-    while end >= 0 && left != 0 {
-        left -= 1;
-        let [a, b, c] = states;
-        let rows = [*literal_lengths.at(a), *offsets.at(b), *match_lengths.at(c)];
-        let sequence = decode(rows, src, (&mut end, &mut states), left != 0, &mut repeats);
+    let mut written = 0;
+    for sequence in sequences {
         let (literal_len, match_len) = (sequence.literal_len as usize, sequence.match_len as usize);
         let offset = sequence.offset as usize;
         let ahead = start + literal_len;
@@ -260,7 +322,6 @@ fn run_quickly(
             || offset.wrapping_sub(1) >= ahead
             || literal_end + 2 * WIDE > padded.len()
         {
-            pending = Some(sequence);
             break;
         }
         let planned = Planned {
@@ -272,10 +333,10 @@ fn run_quickly(
         };
         write_planned(tape, padded, planned);
         (literal_start, start) = (literal_end, end_of_sequence);
+        written += 1;
     }
-    (reader.bits_left, reader.states, reader.left, reader.repeats) = (end, states, left, repeats);
     *positions = (literal_start, start);
-    pending
+    written
 }
 
 /// Runs the `count` sequences in `src[start..]`. Returns how many bytes they wrote, and how many

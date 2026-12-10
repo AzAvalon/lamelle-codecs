@@ -193,14 +193,6 @@ impl Tables {
         self.rows.get(index).copied().unwrap_or_default()
     }
 
-    /// The first `N` rows of `kind`, which its states index (those of offsets are fewer than
-    /// `ROWS_MAX / 2`).
-    #[inline(always)]
-    pub(crate) fn rows_of<const N: usize>(&self, kind: usize) -> Option<&[u64; N]> {
-        let start = *FIRST_ROW.at(kind);
-        self.rows.get(start..)?.first_chunk()
-    }
-
     /// Whether the rows know where they are.
     #[cfg(all(feature = "simd", any(target_arch = "x86_64", target_arch = "aarch64")))]
     #[inline(always)]
