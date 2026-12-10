@@ -105,7 +105,7 @@ asan:
 
 ## The same under MemorySanitizer: reads of uninitialised memory (no C code to instrument).
 msan:
-	RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+	LAMELLE_TEST_REDUCED=1 RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
 		cargo +$(NIGHTLY) nextest run --profile msan -p lamelle-jpeg --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 

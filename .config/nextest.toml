@@ -4,7 +4,8 @@
 # instead of blocking it
 slow-timeout = { period = "60s", terminate-after = 5 }
 
-# MemorySanitizer (make msan): an unoptimised build with origin tracking, ~50x slower; the
-# heaviest tests take 2 to 5 minutes on a GitHub runner
+# MemorySanitizer (make msan): an unoptimised build with origin tracking, ~50x slower. The
+# integration tests take fewer inputs there (LAMELLE_TEST_REDUCED); the heaviest unit tests take
+# up to 11 minutes on a GitHub runner, under the limit of 20
 [profile.msan]
-slow-timeout = { period = "60s", terminate-after = 15 }
+slow-timeout = { period = "60s", terminate-after = 20 }
