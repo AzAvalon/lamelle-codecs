@@ -36,3 +36,11 @@ comes from and the licences that come with it.
 - The Highway kernels (inverse DCT, YCbCr to RGB) are replaced by Rust code with the same
   arithmetic, which is that of libjpeg-turbo: scalar code (the reference), and vector kernels
   written with `core::arch` (module `simd`, feature `simd`).
+
+## Ideas from other projects
+
+- The sparse inverse DCT (blocks whose coefficients are zero outside the top-left 4 by 4 take a
+  shorter transform) follows an idea of petunia (https://github.com/ymvk/petunia, by ymvk,
+  MPL-2.0) and of an experimental branch of libjpeg-turbo by the same author as this
+  repository. No petunia code is copied: the kernel is our own, and its arithmetic is
+  libjpeg-turbo's.

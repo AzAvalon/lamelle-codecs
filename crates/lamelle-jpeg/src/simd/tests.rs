@@ -146,11 +146,43 @@ fn check<S: Simd<L>, const L: usize>(s: S) {
     for quant in &quants() {
         for chunk in blocks().as_chunks::<L>().0 {
             let refs: [&Block; L] = chunk.each_ref();
-            let results = [
-                (8, transform::<S, L, 4, 11, 18>(s, &WEIGHTS_8, refs, quant)),
-                (4, transform::<S, L, 2, 12, 19>(s, &WEIGHTS_4, refs, quant)),
-                (2, transform::<S, L, 1, 13, 20>(s, &WEIGHTS_2, refs, quant)),
+            let mut results = vec![
+                (
+                    8,
+                    transform::<S, L, 4, 11, 18, false>(s, &WEIGHTS_8, refs, quant),
+                ),
+                (
+                    4,
+                    transform::<S, L, 2, 12, 19, false>(s, &WEIGHTS_4, refs, quant),
+                ),
+                (
+                    2,
+                    transform::<S, L, 1, 13, 20, false>(s, &WEIGHTS_2, refs, quant),
+                ),
             ];
+            let is_quarter = |block: &&Block| {
+                block
+                    .0
+                    .iter()
+                    .enumerate()
+                    .all(|(k, &it)| it == 0 || (k / 8 < 4 && k % 8 < 4))
+            };
+            if refs.iter().all(is_quarter) {
+                results.extend([
+                    (
+                        8,
+                        transform::<S, L, 4, 11, 18, true>(s, &WEIGHTS_8, refs, quant),
+                    ),
+                    (
+                        4,
+                        transform::<S, L, 2, 12, 19, true>(s, &WEIGHTS_4, refs, quant),
+                    ),
+                    (
+                        2,
+                        transform::<S, L, 1, 13, 20, true>(s, &WEIGHTS_2, refs, quant),
+                    ),
+                ]);
+            }
             for (size, samples) in results {
                 for (block, samples) in chunk.iter().zip(samples) {
                     assert_eq!(

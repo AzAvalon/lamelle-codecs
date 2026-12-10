@@ -20,16 +20,16 @@ use crate::coefficients::block::Block;
 type Samples<const L: usize> = [[[u8; 8]; 8]; L];
 
 #[inline(always)]
-fn by_size<S: Simd<L>, const L: usize>(
+fn by_size<S: Simd<L>, const L: usize, const QUARTER: bool>(
     s: S,
     size: usize,
     blocks: [&Block; L],
     quant: &Block,
 ) -> Option<Samples<L>> {
     Some(match size {
-        8 => transform::<S, L, 4, 11, 18>(s, &WEIGHTS_8, blocks, quant),
-        4 => transform::<S, L, 2, 12, 19>(s, &WEIGHTS_4, blocks, quant),
-        2 => transform::<S, L, 1, 13, 20>(s, &WEIGHTS_2, blocks, quant),
+        8 => transform::<S, L, 4, 11, 18, QUARTER>(s, &WEIGHTS_8, blocks, quant),
+        4 => transform::<S, L, 2, 12, 19, QUARTER>(s, &WEIGHTS_4, blocks, quant),
+        2 => transform::<S, L, 1, 13, 20, QUARTER>(s, &WEIGHTS_2, blocks, quant),
         _ => return None,
     })
 }
@@ -69,19 +69,94 @@ impl Out<'_> {
     }
 }
 
-/// The samples of a block with only a DC coefficient: flat, at its rounded mean (as the scalar code).
-#[inline(always)]
-fn flat(block: &Block, quant: &Block) -> Option<[[u8; 8]; 8]> {
-    let (dc, ac) = block.0.split_first()?;
-    if ac.iter().fold(0, |others, &it| others | it) != 0 {
-        return None;
-    }
-    let dc = dc.wrapping_mul(*quant.0.first()?);
-    let mean = ((i32::from(dc) + 4) >> 3) + 128;
-    Some([[mean.clamp(0, 255) as u8; 8]; 8])
+/// Which coefficients of a block are nonzero, for the shortcuts of the transform.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sparsity {
+    /// Only the DC coefficient.
+    Flat,
+    /// Only the top-left 4 by 4.
+    Quarter,
+    Full,
 }
 
-/// Transforms `L` blocks at a time; flat blocks of 8 by 8 are written directly.
+#[inline(always)]
+fn sparsity(block: &Block) -> Sparsity {
+    let or = |range: core::ops::Range<usize>| {
+        let coefficients = block.0.get(range).unwrap_or(&[1]);
+        coefficients.iter().fold(0, |all, &it| all | it)
+    };
+    // Rows 4 to 7, then columns 4 to 7 of rows 0 to 3.
+    if or(32..64) | or(4..8) | or(12..16) | or(20..24) | or(28..32) != 0 {
+        return Sparsity::Full;
+    }
+    match or(1..4) | or(8..12) | or(16..20) | or(24..28) {
+        0 => Sparsity::Flat,
+        _ => Sparsity::Quarter,
+    }
+}
+
+/// The samples of a block with only a DC coefficient: flat, at its rounded mean (as the scalar code).
+#[inline(always)]
+fn flat(block: &Block, quant: &Block) -> [[u8; 8]; 8] {
+    let dc = block.0[0].wrapping_mul(quant.0[0]);
+    let mean = ((i32::from(dc) + 4) >> 3) + 128;
+    [[mean.clamp(0, 255) as u8; 8]; 8]
+}
+
+/// Up to `L` blocks waiting for a transform of their kind.
+struct Pending<const L: usize> {
+    blocks: [usize; L],
+    count: usize,
+}
+
+impl<const L: usize> Pending<L> {
+    const EMPTY: Self = Self {
+        blocks: [0; L],
+        count: 0,
+    };
+
+    /// Transforms the waiting blocks (the last one again, in the parts left over).
+    #[inline(always)]
+    fn flush<S: Simd<L>, const QUARTER: bool>(
+        &mut self,
+        s: S,
+        size: usize,
+        blocks: &[Block],
+        quant: &Block,
+        out: &mut Out<'_>,
+    ) -> bool {
+        let count = core::mem::replace(&mut self.count, 0);
+        let Some(&last) = self.blocks.get(count.wrapping_sub(1)) else {
+            return true;
+        };
+        let Some(last_block) = blocks.get(last) else {
+            return false;
+        };
+        let refs = core::array::from_fn(|i| {
+            let nth = self.blocks.get(i).filter(|_| i < count).copied();
+            nth.and_then(|nth| blocks.get(nth)).unwrap_or(last_block)
+        });
+        let Some(samples) = by_size::<S, L, QUARTER>(s, size, refs, quant) else {
+            return false;
+        };
+        for (&nth, samples) in self.blocks.iter().zip(&samples).take(count) {
+            out.put(nth, samples);
+        }
+        true
+    }
+
+    /// Adds block `nth`; returns whether `L` are waiting.
+    #[inline(always)]
+    fn push(&mut self, nth: usize) -> bool {
+        if let Some(slot) = self.blocks.get_mut(self.count) {
+            *slot = nth;
+            self.count += 1;
+        }
+        self.count == L
+    }
+}
+
+/// Transforms `L` blocks of a kind at a time; flat blocks are written directly.
 #[inline(always)]
 fn transform_all<S: Simd<L>, const L: usize>(
     s: S,
@@ -90,49 +165,26 @@ fn transform_all<S: Simd<L>, const L: usize>(
     quant: &Block,
     out: &mut Out<'_>,
 ) -> bool {
-    let mut pending = [0; L];
-    let mut count = 0;
+    let (mut quarter, mut full) = (Pending::<L>::EMPTY, Pending::<L>::EMPTY);
     for (nth, block) in blocks.iter().enumerate() {
-        if size == 8
-            && let Some(samples) = flat(block, quant)
-        {
-            out.put(nth, &samples);
-            continue;
-        }
-        let Some(slot) = pending.get_mut(count) else {
-            return false;
-        };
-        *slot = nth;
-        count += 1;
-        if count == L {
-            let refs = pending.map(|nth| blocks.get(nth).unwrap_or(block));
-            let Some(samples) = by_size(s, size, refs, quant) else {
-                return false;
-            };
-            for (&nth, samples) in pending.iter().zip(&samples) {
-                out.put(nth, samples);
+        let done = match sparsity(block) {
+            Sparsity::Flat if size == 8 => {
+                out.put(nth, &flat(block, quant));
+                true
             }
-            count = 0;
-        }
-    }
-    if count != 0 {
-        let first = pending.first().and_then(|&nth| blocks.get(nth));
-        let Some(first) = first else { return false };
-        let refs = core::array::from_fn(|i| {
-            pending
-                .get(i)
-                .filter(|_| i < count)
-                .and_then(|&nth| blocks.get(nth))
-                .unwrap_or(first)
-        });
-        let Some(samples) = by_size(s, size, refs, quant) else {
-            return false;
+            Sparsity::Flat | Sparsity::Quarter => {
+                !quarter.push(nth) || quarter.flush::<S, true>(s, size, blocks, quant, out)
+            }
+            Sparsity::Full => {
+                !full.push(nth) || full.flush::<S, false>(s, size, blocks, quant, out)
+            }
         };
-        for (&nth, samples) in pending.iter().zip(&samples).take(count) {
-            out.put(nth, samples);
+        if !done {
+            return false;
         }
     }
-    true
+    quarter.flush::<S, true>(s, size, blocks, quant, out)
+        && full.flush::<S, false>(s, size, blocks, quant, out)
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
