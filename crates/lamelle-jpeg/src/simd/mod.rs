@@ -4,7 +4,10 @@
 // others) the dispatch always picks the scalar code, and the kernels go unused.
 #![cfg_attr(
     not(any(
-        all(any(target_arch = "x86", target_arch = "x86_64"), target_feature = "sse2"),
+        all(
+            any(target_arch = "x86", target_arch = "x86_64"),
+            target_feature = "sse2"
+        ),
         target_arch = "aarch64",
         all(target_arch = "wasm32", target_feature = "simd128"),
     )),

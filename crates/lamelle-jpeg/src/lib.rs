@@ -1,7 +1,4 @@
-//! A JPEG decoder in safe Rust, byte-exact with libjpeg-turbo.
-//!
-//! It derives from Bun's JPEG codec, which derives from libjpeg-turbo 3.2.0, so it is based in
-//! part on the work of the Independent JPEG Group (NOTICE.md).
+#![doc = include_str!("../README.md")]
 // All `unsafe` is in the `simd` module; without the feature, there is none.
 #![cfg_attr(not(feature = "simd"), forbid(unsafe_code))]
 #![cfg_attr(feature = "simd", deny(unsafe_code))]
@@ -22,7 +19,9 @@ mod color;
 mod decoder;
 mod entropy;
 mod error;
+mod header;
 mod idct;
+mod options;
 mod output;
 #[cfg(feature = "simd")]
 #[allow(unsafe_code)]
@@ -30,9 +29,10 @@ mod simd;
 mod slices;
 mod syntax;
 
-pub use decoder::{Decoder, Image};
+pub use decoder::Decoder;
 pub use error::{Error, Result};
-pub use syntax::Header;
+pub use header::{Coding, ColorCoding, Header};
+pub use options::{ColorTransform, DecodeOptions, PixelFormat};
 
 /// In a frame, and in a scan.
 const MAX_COMPONENTS: usize = 4;

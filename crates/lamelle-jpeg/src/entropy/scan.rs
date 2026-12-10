@@ -2,7 +2,8 @@
 
 use crate::coefficients::block::Block;
 use crate::slices::{wrapped, wrapped_mut};
-use crate::syntax::header::{Frame, Grid, Process, Scan};
+use crate::syntax::frame::{Frame, Grid, Process};
+use crate::syntax::scan_header::Scan;
 use crate::{Error, MAX_COMPONENTS, Result};
 use core::ops::Range;
 

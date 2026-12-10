@@ -3,7 +3,7 @@
 use crate::MAX_COMPONENTS;
 use crate::coefficients::block::{Block, Zigzag};
 use crate::slices::wrapped_mut;
-use crate::syntax::header::Scan;
+use crate::syntax::scan_header::Scan;
 use core::hint::select_unpredictable;
 
 /// How many coefficients smoothing looks at, in zigzag order.

@@ -7,7 +7,8 @@ use crate::entropy::huffman::{
 };
 use crate::entropy::scan::{EntropyDecoder, Slot};
 use crate::slices::{wrapped, wrapped_mut};
-use crate::syntax::header::{Scan, Tables};
+use crate::syntax::scan_header::Scan;
+use crate::syntax::tables::Tables;
 use crate::{Error, MAX_COMPONENTS, Result};
 use core::hint::{cold_path, select_unpredictable};
 use core::ops::Range;
@@ -137,15 +138,31 @@ impl StepTable {
 
 type DcAndAc = [StepTable; 2];
 
+/// The specifications a pair of [`StepTable`]s was built from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    dc: Spec,
+    ac: Spec,
+    with_pairs: bool,
+}
+
+/// The most pairs kept from one image to the next: tiles that share their tables (TIFF's
+/// JPEGTABLES) build them once.
+const KEPT: usize = 8;
+
+/// Built tables, kept across scans and images.
+#[derive(Default)]
 pub(crate) struct StepTables {
     /// [`DcAndAc`], flattened.
     tables: Vec<StepTable>,
+    keys: Vec<Key>,
     by_component: [usize; MAX_COMPONENTS],
 }
 
 impl StepTables {
-    /// `data_len` is an upper bound for the length of the scan.
-    pub(crate) fn new(tables: &Tables, scan: &Scan, data_len: usize) -> Result<Self> {
+    /// Finds or builds the tables of each component of `scan`. `data_len` is an upper bound for
+    /// the length of the scan.
+    pub(crate) fn prepare(&mut self, tables: &Tables, scan: &Scan, data_len: usize) -> Result<()> {
         /// Motion JPEG leaves the standard tables out.
         fn find<'s>(specs: &'s [Option<Spec>], standard: &'s [Spec], n: u8) -> Result<&'s Spec> {
             let spec = specs.get(usize::from(n)).and_then(Option::as_ref);
@@ -153,46 +170,56 @@ impl StepTables {
                 .ok_or(Error::MissingTable)
         }
 
-        let (mut built, mut by_component) = (Vec::new(), [0; MAX_COMPONENTS]);
-        built.try_reserve_exact(2 * scan.components().len())?;
+        let with_pairs = data_len >= MIN_LEN_FOR_PAIRS;
         for (nth, component) in scan.components().iter().enumerate() {
-            let numbers = (component.dc_table, component.ac_table);
-            let mut before = scan.components().iter().take(nth);
-            if let Some(same) = before.position(|it| (it.dc_table, it.ac_table) == numbers) {
-                *wrapped_mut(&mut by_component, nth) = *wrapped(&by_component, same);
-                continue;
-            }
-            *wrapped_mut(&mut by_component, nth) = built.len() / 2;
-            // One by one, so that the pair is not put together on the stack first.
-            built.push(StepTable::NONE);
-            built.push(StepTable::NONE);
-            let [dc, ac] = built.last_chunk_mut().ok_or(Error::Internal)?;
-            let dc_spec = find(&tables.dc, &STANDARD_DC, numbers.0)?;
-            dc.codes.fill(dc_spec, Alphabet::Dc)?;
-            let ac_spec = find(&tables.ac, &STANDARD_AC, numbers.1)?;
-            ac.codes.fill(ac_spec, Alphabet::Ac)?;
-
-            let second_steps = (data_len >= MIN_LEN_FOR_PAIRS).then(|| {
-                let mut second_steps = [Step::NONE; 1 << QUICK_BITS];
-                for left in 1..QUICK_BITS {
-                    let entries = second_steps
-                        .get_mut(1 << left..2 << left)
-                        .unwrap_or_default();
-                    ac.codes.for_each_prefix(entries, |code, entries| {
-                        if QUICK_BITS - left + code.length() <= MAX_QUICK_LENGTH {
-                            entries.fill(Step::single(code));
-                        }
-                    });
-                }
-                second_steps
-            });
-            dc.fill_quick(second_steps.as_ref());
-            ac.fill_quick(second_steps.as_ref());
+            let key = Key {
+                dc: *find(&tables.dc, &STANDARD_DC, component.dc_table)?,
+                ac: *find(&tables.ac, &STANDARD_AC, component.ac_table)?,
+                with_pairs,
+            };
+            let index = match self.keys.iter().position(|it| *it == key) {
+                Some(index) => index,
+                None => self.build(key)?,
+            };
+            *wrapped_mut(&mut self.by_component, nth) = index;
         }
-        Ok(Self {
-            tables: built,
-            by_component,
-        })
+        Ok(())
+    }
+
+    /// Returns the index of the new pair.
+    fn build(&mut self, key: Key) -> Result<usize> {
+        if self.keys.len() == KEPT {
+            self.keys.clear();
+        }
+        // Drops a pair whose building failed: the tables stay two per key.
+        self.tables.truncate(2 * self.keys.len());
+        self.keys.try_reserve(1)?;
+        self.tables.try_reserve(2)?;
+        // One by one, so that the pair is not put together on the stack first.
+        self.tables.push(StepTable::NONE);
+        self.tables.push(StepTable::NONE);
+        let [dc, ac] = self.tables.last_chunk_mut().ok_or(Error::Internal)?;
+        dc.codes.fill(&key.dc, Alphabet::Dc)?;
+        ac.codes.fill(&key.ac, Alphabet::Ac)?;
+
+        let second_steps = key.with_pairs.then(|| {
+            let mut second_steps = [Step::NONE; 1 << QUICK_BITS];
+            for left in 1..QUICK_BITS {
+                let entries = second_steps
+                    .get_mut(1 << left..2 << left)
+                    .unwrap_or_default();
+                ac.codes.for_each_prefix(entries, |code, entries| {
+                    if QUICK_BITS - left + code.length() <= MAX_QUICK_LENGTH {
+                        entries.fill(Step::single(code));
+                    }
+                });
+            }
+            second_steps
+        });
+        dc.fill_quick(second_steps.as_ref());
+        ac.fill_quick(second_steps.as_ref());
+        self.keys.push(key);
+        Ok(self.keys.len() - 1)
     }
 
     /// For [`Slot::pick`].

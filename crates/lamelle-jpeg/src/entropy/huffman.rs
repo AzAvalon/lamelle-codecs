@@ -5,7 +5,7 @@ use crate::slices::{wrapped, wrapped_mut};
 use crate::{Error, MAX_COMPONENTS, Result};
 use core::hint::{cold_path, select_unpredictable};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Spec {
     /// How many codes there are of 1 to 16 bits.
     pub(crate) counts: [u8; 16],

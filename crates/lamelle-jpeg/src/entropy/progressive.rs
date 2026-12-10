@@ -7,7 +7,8 @@ use crate::entropy::huffman::{
 };
 use crate::entropy::scan::{EntropyDecoder, Slot};
 use crate::slices::wrapped_mut;
-use crate::syntax::header::{Scan, ScanKind, Tables};
+use crate::syntax::scan_header::{Scan, ScanKind};
+use crate::syntax::tables::Tables;
 use crate::{Error, MAX_COMPONENTS, Result};
 use core::hint::{cold_path, select_unpredictable};
 use core::ops::Range;

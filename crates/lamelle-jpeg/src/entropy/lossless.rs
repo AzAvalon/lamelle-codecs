@@ -5,7 +5,8 @@ use crate::entropy::huffman::{Alphabet, DecodeTables, MAX_QUICK_LENGTH, QUICK_CO
 use crate::entropy::scan::{Layout, Region, Regions, Restarts};
 use crate::output::Output;
 use crate::slices::filled;
-use crate::syntax::header::{Scan, Segments};
+use crate::syntax::scan_header::Scan;
+use crate::syntax::segments::Segments;
 use crate::{Error, Result};
 
 /// Turns `row` into the next row. `predict` gets the samples to the left, above and above left.

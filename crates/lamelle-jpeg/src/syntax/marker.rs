@@ -18,11 +18,9 @@ pub(crate) const DQT: u8 = 0xDB;
 pub(crate) const DNL: u8 = 0xDC;
 pub(crate) const DRI: u8 = 0xDD;
 pub(crate) const APP0: u8 = 0xE0;
-pub(crate) const APP2: u8 = 0xE2;
 pub(crate) const APP14: u8 = 0xEE;
 pub(crate) const APP15: u8 = 0xEF;
 pub(crate) const COM: u8 = 0xFE;
 
 pub(crate) const JFIF: [u8; 5] = *b"JFIF\0";
 pub(crate) const ADOBE: [u8; 5] = *b"Adobe";
-pub(crate) const ICC_PROFILE: [u8; 12] = *b"ICC_PROFILE\0";
