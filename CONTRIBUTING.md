@@ -22,6 +22,14 @@ what it does.
 make lint          # rustfmt, clippy on every feature set, rustdoc
 make test          # unit, parity and golden tests, then the doc tests
 make pre-commit    # the commit hooks on the whole tree
+make lint-bench    # clippy on the bench crate
+```
+
+The crate targets work on every crate of `crates/`; `CRATES` narrows them, as CI does for a pull
+request (only the crates it touches, `.github/scripts/changed_crates.py`):
+
+```sh
+make test CRATES=lamelle-jpeg
 ```
 
 ## Rules the code follows

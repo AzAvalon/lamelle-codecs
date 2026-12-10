@@ -1,0 +1,46 @@
+name: Changed crates
+
+# The crates a run tests (.github/scripts/changed_crates.py): on a pull request the crates it
+# touches (every crate when it touches a workspace-wide file), on any other event every crate.
+# Called by ci.yml, coverage.yml, sanitizers.yml and fuzz.yml.
+
+on:
+  workflow_call:
+    outputs:
+      crates:
+        description: The crates, a JSON list
+        value: ${{ jobs.changes.outputs.crates }}
+      list:
+        description: The crates separated by spaces (the CRATES variable of the Makefile)
+        value: ${{ jobs.changes.outputs.list }}
+      fuzz:
+        description: Their fuzz targets, a JSON list of {crate, target}
+        value: ${{ jobs.changes.outputs.fuzz }}
+      bench:
+        description: '"true" when the bench crate is to be linted'
+        value: ${{ jobs.changes.outputs.bench }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      crates: ${{ steps.crates.outputs.crates }}
+      list: ${{ steps.crates.outputs.list }}
+      fuzz: ${{ steps.crates.outputs.fuzz }}
+      bench: ${{ steps.crates.outputs.bench }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # the merge base of the pull request
+          fetch-depth: 0
+      - id: crates
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+        run: python3 -I .github/scripts/changed_crates.py ${BASE:+--base "$BASE"}
+      - env:
+          CRATES: ${{ steps.crates.outputs.list }}
+        run: 'echo "Crates: ${CRATES:-none}" >> "$GITHUB_STEP_SUMMARY"'
