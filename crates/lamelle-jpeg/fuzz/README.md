@@ -6,9 +6,10 @@ memory than the limit, or the error `Internal` (which the code rules out) is a b
 
 | Target | Input | Checks |
 |---|---|---|
-| `decode` | a mode byte (format, scale, colour transform), then the stream | no panic, no `Internal`, the same result at every instruction set |
+| `decode` | a mode byte (format, scale, colour transform or planes, strict or lenient), then the stream | no panic, no `Internal`, the same result at every instruction set |
 | `tables` | a mode byte, a 2-byte little-endian length, a table-specification stream of that length, then an abbreviated stream | the same, and a second decode with the same decoder gives the same result |
-| `differential` | a mode byte, then the stream | the same at every instruction set; where libjpeg-turbo decodes the stream with no error and no warning and every dequantized coefficient is in range (`IN_RANGE`), its bytes |
+| `differential` | a mode byte, then the stream | the same at every instruction set; where libjpeg-turbo decodes the stream with no error and no warning and every dequantized coefficient is in range (`IN_RANGE`), its bytes, strict or lenient; for 12-bit and lossless images of 9 to 16 bits, its samples (`tj3Decompress12`, `tj3Decompress16`) |
+| `header` | a mode byte, then the stream | the headers alone: sizes that hold together, and no image decoded from headers that `read_header` refuses |
 
 The entry points are in `lamelle_jpeg::fuzzing` (feature `fuzzing`). Frames larger than 4
 megapixels are skipped. Each input is decoded at every instruction set of the processor.
@@ -24,7 +25,7 @@ cargo +nightly fuzz run -a decode fuzz/corpus/decode fuzz/seeds/decode -- \
 ```
 
 `-a` keeps debug assertions and overflow checks in the optimised build. The seeds
-(`fuzz/seeds/<target>/`; `differential` takes those of `decode`) are the synthetic test
+(`fuzz/seeds/<target>/`; `differential` takes those of `decode`) are the synthetic and wide test
 files in each target's layout (`tools/make-fuzz-seeds.py`). Inputs that once failed are in `fuzz/regressions/<target>/`. A
 test (`fuzzing::tests`, feature `fuzzing`) replays the seeds and regressions.
 
