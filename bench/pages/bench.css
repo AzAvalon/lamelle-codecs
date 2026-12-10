@@ -2,14 +2,15 @@
    dark (Okabe-Ito, a set chosen to stay apart under the common colour-vision deficiencies). This is
    the only place they are set: bench.js names these variables (SERIES). */
 :root {
-  --lamelle: #0072b2;         /* lamelle-jpeg: blue */
-  --lamelle-scalar: #56b4e9;  /* lamelle-jpeg, scalar: sky blue */
+  /* the codecs never share a chart: each zstd decoder takes its JPEG counterpart's colour */
+  --lamelle: #0072b2;         /* lamelle-jpeg, lamelle-zstd: blue */
+  --lamelle-scalar: #56b4e9;  /* lamelle-jpeg, lamelle-zstd, scalar: sky blue */
   --lamelle-relaxed: #000000; /* lamelle-jpeg, WebAssembly relaxed-simd: black (white in dark) */
-  --turbo: #e69f00;           /* libjpeg-turbo (crate): orange */
+  --turbo: #e69f00;           /* libjpeg-turbo (crate), libzstd (crate): orange */
   --turbo-c: #d55e00;         /* libjpeg-turbo (C): vermilion */
-  --zune: #cc79a7;            /* zune-jpeg: reddish purple */
-  --petunia: #009e73;         /* petunia-jpeg: bluish green */
-  --bun: #999999;             /* Bun + Highway: grey */
+  --zune: #cc79a7;            /* zune-jpeg, ruzstd: reddish purple */
+  --petunia: #009e73;         /* petunia-jpeg, petunia-zstd: bluish green */
+  --bun: #999999;             /* Bun (+ Highway): grey */
 }
 .viz-root, :root {
   color-scheme: light;

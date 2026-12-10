@@ -8,10 +8,33 @@
 // reads that follow are what a user waits for (bench/README.md).
 export const METRICS = {
   mpx_per_s: ["Mpx/s", +1],
+  mb_per_s: ["MB/s of output", +1],
   ms_per_tile: ["ms per tile", -1],
   x_vs_libjpeg_turbo: ["× libjpeg-turbo (speed)", +1],
+  x_vs_libzstd: ["× libzstd (speed)", +1],
   rss_peak_mib: ["peak memory (MiB)", -1],
 };
+
+// The codecs: a row's codec is the first word of its scenario (`zstd x86_64`; `rgb …` is JPEG).
+// Each has our decoder, its scalar code, the others in tile order, its rate, its metrics, and
+// the check of its output (`pixels` against libjpeg-turbo, `bytes` against libzstd).
+export const CODECS = {
+  jpeg: {
+    label: "JPEG", ours: "lamelle-jpeg", scalar: "lamelle-jpeg-scalar", speed: "mpx_per_s",
+    others: ["libjpeg-turbo", "libjpeg-turbo-c", "zune-jpeg", "petunia-jpeg", "bun-jpeg"],
+    metrics: ["mpx_per_s", "ms_per_tile", "x_vs_libjpeg_turbo", "rss_peak_mib"],
+    check: "pixels", against: "libjpeg-turbo",
+  },
+  zstd: {
+    label: "zstd", ours: "lamelle-zstd", scalar: "lamelle-zstd-scalar", speed: "mb_per_s",
+    others: ["libzstd", "ruzstd", "petunia-zstd", "bun-zstd"],
+    metrics: ["mb_per_s", "ms_per_tile", "x_vs_libzstd", "rss_peak_mib"],
+    check: "bytes", against: "libzstd",
+  },
+};
+
+/** The codec of a row: a key of CODECS. */
+export const codecOf = (row) => (String(row.scenario ?? "").startsWith("zstd") ? "zstd" : "jpeg");
 
 // The decoders, in legend order, each with its fixed colour (a variable of bench.css, the only
 // place colours are set): {id, label, lib, storage, variant, colour}.
@@ -24,6 +47,12 @@ export const SERIES = [
   { id: "zune-jpeg", label: "zune-jpeg", lib: "zune-jpeg", storage: "mem", variant: "plain", colour: "--zune" },
   { id: "petunia-jpeg", label: "petunia-jpeg", lib: "petunia-jpeg", storage: "mem", variant: "plain", colour: "--petunia" },
   { id: "bun-jpeg", label: "Bun + Highway (reference)", lib: "bun-jpeg", storage: "mem", variant: "plain", colour: "--bun" },
+  { id: "lamelle-zstd", label: "lamelle-zstd", lib: "lamelle-zstd", storage: "mem", variant: "simd", colour: "--lamelle" },
+  { id: "lamelle-zstd-scalar", label: "lamelle-zstd, scalar", lib: "lamelle-zstd", storage: "mem", variant: "scalar", colour: "--lamelle-scalar" },
+  { id: "libzstd", label: "libzstd (zstd crate)", lib: "libzstd", storage: "mem", variant: "plain", colour: "--turbo" },
+  { id: "ruzstd", label: "ruzstd", lib: "ruzstd", storage: "mem", variant: "plain", colour: "--zune" },
+  { id: "petunia-zstd", label: "petunia-zstd", lib: "petunia-zstd", storage: "mem", variant: "plain", colour: "--petunia" },
+  { id: "bun-zstd", label: "Bun (local build, not a crate)", lib: "bun-zstd", storage: "mem", variant: "plain", colour: "--bun" },
 ];
 
 /** The series of a row (lib, storage, variant), or undefined. */
@@ -105,7 +134,7 @@ export function fmt(v) {
   return v.toFixed(2);
 }
 
-/** How many times better lamelle-jpeg is than another library on `metric` (> 1: lamelle-jpeg better). */
+/** How many times better our decoder is than another library on `metric` (> 1: ours better). */
 export function advantage(metric, ours, theirs) {
   const dir = METRICS[metric]?.[1] ?? 0;
   if (!dir || !ours || !theirs) return null;
