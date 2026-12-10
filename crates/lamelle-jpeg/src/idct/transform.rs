@@ -42,6 +42,8 @@ pub(crate) fn inverse_transform(
     out: &mut [u8],
     stride: usize,
 ) -> Result<()> {
+    #[cfg(feature = "fuzzing")]
+    crate::fuzzing::record_coefficients(blocks, quant);
     #[cfg(feature = "simd")]
     {
         let mut to = simd::Out {

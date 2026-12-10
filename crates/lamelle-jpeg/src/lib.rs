@@ -19,6 +19,8 @@ mod color;
 mod decoder;
 mod entropy;
 mod error;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod header;
 mod idct;
 mod options;

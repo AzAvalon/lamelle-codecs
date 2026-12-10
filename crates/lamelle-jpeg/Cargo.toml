@@ -22,6 +22,8 @@ workspace = true
 # the one exception to minimal defaults: it changes no output, only the speed. Without it, the
 # crate has no unsafe code at all.
 simd = []
+# `lamelle_jpeg::fuzzing`: entry points of the fuzz targets, not part of the API.
+fuzzing = []
 default = ["simd"]
 
 [dependencies]

@@ -24,7 +24,9 @@ It reads baseline, extended, progressive, arithmetic-coded and 8-bit lossless JP
 sampling factors libjpeg-turbo accepts. It writes RGB, RGBA or gray pixels, at full size or
 scaled by 1/8 to 7/8. The colour transform comes from the file's markers, as in libjpeg, or
 from you: `ColorTransform::None` takes three components as R, G and B, as Aperio's RGB tiles
-need. A decoder that has decoded a tile allocates nothing for the next tile of the same layout.
+need. Coefficients too large for any 8-bit sample (which no encoder writes, and where
+libjpeg-turbo's own results differ between processors) give the same pixels on every processor,
+as in Bun. A decoder that has decoded a tile allocates nothing for the next tile of the same layout.
 
 All unsafe code is in the `simd` module, the vector kernels (SSE2 and AVX2 chosen at run time,
 NEON, WebAssembly SIMD). Build with `default-features = false` for a crate with no unsafe code

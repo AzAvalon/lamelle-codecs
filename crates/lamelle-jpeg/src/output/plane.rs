@@ -83,6 +83,8 @@ impl Plane {
             inverse_transform(blocks, quant, size, out, stride)?;
             return Ok(());
         }
+        #[cfg(feature = "fuzzing")]
+        crate::fuzzing::record_coefficients(blocks, quant);
         let out = out.get_mut(..blocks.len()).ok_or(Error::Internal)?;
         for (sample, block) in out.iter_mut().zip(blocks) {
             let mean = (i32::from(block.dc()) * i32::from(quant.dc()) + 4) >> 3;

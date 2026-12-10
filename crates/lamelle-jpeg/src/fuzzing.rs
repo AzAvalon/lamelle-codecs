@@ -1,0 +1,190 @@
+//! Entry points of the fuzz targets (`fuzz/`), behind the feature `fuzzing`: not part of the API.
+//! Each takes any bytes and ends in an image or an error. A panic, or the error `Internal`
+//! (which the code rules out), is a bug: it panics here so that the fuzzer reports it.
+#![allow(clippy::panic, reason = "a fuzz target reports a bug by panicking")]
+
+use crate::coefficients::block::Block;
+use crate::{ColorTransform, DecodeOptions, Decoder, Error, PixelFormat};
+use core::cell::Cell;
+
+/// The largest dequantized coefficient (in magnitude) that a JPEG encoder of 8-bit samples can
+/// write: the transform of 8-bit samples is at most 1024 in magnitude (scaled by 8), and rounding
+/// to a quantization step adds at most half a step; 2047 leaves room for both. Beyond it, the
+/// pixels follow Bun's rule (the same on every processor), not libjpeg-turbo's, whose own
+/// results differ between its C and vector code there.
+pub const IN_RANGE: i32 = 2047;
+
+std::thread_local! {
+    static LARGEST: Cell<i32> = const { Cell::new(0) };
+}
+
+/// Notes the largest dequantized coefficient of `blocks`.
+pub(crate) fn record_coefficients(blocks: &[Block], quant: &Block) {
+    let mut largest = LARGEST.get();
+    for block in blocks {
+        for (&coef, &step) in block.0.iter().zip(&quant.0) {
+            largest = largest.max((i32::from(coef) * i32::from(step)).abs());
+        }
+    }
+    LARGEST.set(largest);
+}
+
+/// The largest dequantized coefficient (in magnitude) of the decodes since the last call.
+pub fn take_largest_coefficient() -> i32 {
+    LARGEST.replace(0)
+}
+
+/// Every instruction set of this processor, by name (`scalar` first).
+pub fn instruction_sets() -> Vec<&'static str> {
+    #[cfg(feature = "simd")]
+    return crate::simd::available_isas();
+    #[cfg(not(feature = "simd"))]
+    vec!["scalar"]
+}
+
+/// Runs `run` with the instruction set `name` on this thread.
+pub fn with_instruction_set<T>(name: &str, run: impl FnOnce() -> T) -> T {
+    #[cfg(feature = "simd")]
+    return crate::simd::with_isa(name, run);
+    #[cfg(not(feature = "simd"))]
+    {
+        let _ = name;
+        run()
+    }
+}
+
+/// Decodes `data` at every instruction set and panics unless they all give the same result.
+pub fn decode_on_every_isa(data: &[u8], options: &DecodeOptions) -> Option<Result<Vec<u8>, Error>> {
+    let mut first: Option<Option<Result<Vec<u8>, Error>>> = None;
+    for isa in instruction_sets() {
+        let result = with_instruction_set(isa, || decode_with(&mut Decoder::new(), data, options));
+        match &first {
+            None => first = Some(result),
+            Some(expected) if *expected != result => panic!("{isa} gives other pixels than scalar"),
+            Some(_) => {}
+        }
+    }
+    first.flatten()
+}
+
+/// The largest image the targets decode: larger frames are skipped, as a caller that knows the
+/// size of its tiles would refuse them.
+const MAX_PIXELS: u64 = 1 << 22;
+
+/// The options a mode byte picks: format (bits 0 and 1), scale (bits 2 to 4) and colour
+/// transform (bits 5 and 6).
+pub fn options(mode: u8) -> DecodeOptions {
+    let format = match mode & 3 {
+        0 => PixelFormat::Rgb,
+        1 => PixelFormat::Rgba,
+        _ => PixelFormat::Gray,
+    };
+    let transform = match mode >> 5 & 3 {
+        1 => ColorTransform::None,
+        2 => ColorTransform::YCbCr,
+        _ => ColorTransform::Auto,
+    };
+    DecodeOptions::new(format)
+        .with_scale((mode >> 2 & 7) + 1)
+        .with_color_transform(transform)
+}
+
+/// Decodes `data` with `decoder`; `None` if its frame is too large to try.
+pub fn decode_with(
+    decoder: &mut Decoder,
+    data: &[u8],
+    options: &DecodeOptions,
+) -> Option<Result<Vec<u8>, Error>> {
+    let header = match decoder.read_header(data) {
+        Ok(header) => header,
+        Err(error) => return Some(Err(checked(error))),
+    };
+    let (width, height) = header.scaled_size(options.scale_eighths);
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return None;
+    }
+    let stride = width as usize * options.format.bytes_per_pixel();
+    let mut out = vec![0; stride * height as usize];
+    Some(match decoder.decode_into(data, options, &mut out, stride) {
+        Ok(_) => Ok(out),
+        Err(error) => Err(checked(error)),
+    })
+}
+
+fn checked(error: Error) -> Error {
+    if error == Error::Internal {
+        panic!("Error::Internal: the code was meant to rule this out");
+    }
+    error
+}
+
+/// A mode byte, then a JPEG stream.
+pub fn decode(data: &[u8]) {
+    let Some((&mode, stream)) = data.split_first() else {
+        return;
+    };
+    let _ = decode_with(&mut Decoder::new(), stream, &options(mode));
+}
+
+/// A mode byte, a 2-byte little-endian length, a table-specification stream of that length, then
+/// an abbreviated JPEG stream; the stream is decoded twice with the same decoder.
+pub fn decode_with_tables(data: &[u8]) {
+    let Some((&mode, rest)) = data.split_first() else {
+        return;
+    };
+    let Some(([low, high], rest)) = rest.split_first_chunk::<2>() else {
+        return;
+    };
+    let (tables, stream) =
+        rest.split_at(usize::from(u16::from_le_bytes([*low, *high])).min(rest.len()));
+    let mut decoder = Decoder::new();
+    if let Err(error) = decoder.set_tables(tables) {
+        checked(error);
+    }
+    let options = options(mode);
+    let first = decode_with(&mut decoder, stream, &options);
+    let second = decode_with(&mut decoder, stream, &options);
+    if first != second {
+        panic!("a second decode with the same decoder gave another result");
+    }
+}
+
+/// The differential target without libjpeg-turbo: every instruction set alike.
+#[cfg(test)]
+fn differential_replay(data: &[u8]) {
+    decode(data);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// The seeds and regressions of the targets (`fuzz/seeds/<target>/`,
+    /// `fuzz/regressions/<target>/`) end in an image or an error.
+    #[test]
+    fn seeds_and_regressions_replay() {
+        let fuzz = Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz");
+        let mut replayed = 0;
+        for kind in ["seeds", "regressions"] {
+            for (target, run) in [
+                ("decode", decode as fn(&[u8])),
+                ("tables", decode_with_tables),
+                ("differential", differential_replay),
+            ] {
+                let Ok(entries) = std::fs::read_dir(fuzz.join(kind).join(target)) else {
+                    continue;
+                };
+                for entry in entries {
+                    let path = entry.unwrap().path();
+                    if path.file_name().is_some_and(|it| it == ".gitkeep") {
+                        continue;
+                    }
+                    run(&std::fs::read(path).unwrap());
+                    replayed += 1;
+                }
+            }
+        }
+        assert!(replayed > 0);
+    }
+}

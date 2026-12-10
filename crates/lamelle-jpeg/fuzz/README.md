@@ -1,0 +1,34 @@
+# Fuzz targets of lamelle-jpeg
+
+Coverage-guided fuzzing ([cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), libFuzzer). A
+target passes when every input ends in an image or an error. A panic, a hang, a crash, more
+memory than the limit, or the error `Internal` (which the code rules out) is a bug.
+
+| Target | Input | Checks |
+|---|---|---|
+| `decode` | a mode byte (format, scale, colour transform), then the stream | no panic, no `Internal`, the same result at every instruction set |
+| `tables` | a mode byte, a 2-byte little-endian length, a table-specification stream of that length, then an abbreviated stream | the same, and a second decode with the same decoder gives the same result |
+| `differential` | a mode byte, then the stream | the same at every instruction set; where libjpeg-turbo decodes the stream with no error and no warning and every dequantized coefficient is in range (`IN_RANGE`), its bytes |
+
+The entry points are in `lamelle_jpeg::fuzzing` (feature `fuzzing`). Frames larger than 4
+megapixels are skipped. Each input is decoded at every instruction set of the processor.
+
+## Running
+
+Nightly Rust and cargo-fuzz; the differential target builds libjpeg-turbo (cmake, nasm). From
+`crates/lamelle-jpeg`, or with `make fuzz FUZZ_TARGET=<target> FUZZ_SECONDS=<n>`:
+
+```sh
+cargo +nightly fuzz run -a decode fuzz/corpus/decode fuzz/seeds/decode -- \
+  -max_total_time=600 -rss_limit_mb=2048 -max_len=65536 -timeout=30
+```
+
+`-a` keeps debug assertions and overflow checks in the optimised build. The seeds
+(`fuzz/seeds/<target>/`; `differential` takes those of `decode`) are the synthetic test
+files in each target's layout (`tools/make-fuzz-seeds.py`). Inputs that once failed are in `fuzz/regressions/<target>/`. A
+test (`fuzzing::tests`, feature `fuzzing`) replays the seeds and regressions.
+
+## A failure
+
+Make the input small (`cargo +nightly fuzz tmin -a <target> <file>`), fix the decoder where the
+value enters (a bound or a checked operation), and keep the input in `fuzz/regressions/<target>/`.

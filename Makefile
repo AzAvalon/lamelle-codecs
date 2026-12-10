@@ -7,7 +7,7 @@ SHELL := /bin/bash
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint hack parity test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint hack rules parity pull-corpus check-corpus bench bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -19,6 +19,10 @@ lint:
 	cargo clippy --workspace --all-targets --all-features -- -D warnings
 	cargo clippy -p lamelle-jpeg --all-targets --no-default-features -- -D warnings
 	RUSTDOCFLAGS="-D warnings" cargo doc -p lamelle-jpeg --no-deps --all-features
+
+## The bench site's script and its tests (no build).
+rules:
+	cd bench/ci && python3 -m unittest -q test_pages
 
 ## Every Cargo feature of each crate builds alone.
 hack:
@@ -69,3 +73,92 @@ check-targets:
 	RUSTFLAGS="-C target-feature=-simd128" cargo check -p lamelle-jpeg --all-features --target wasm32-unknown-unknown
 	cargo clippy -p lamelle-jpeg --all-features --target aarch64-unknown-linux-gnu -- -D warnings
 	cargo clippy -p lamelle-jpeg --all-features --target aarch64-apple-darwin -- -D warnings
+
+# The machine's target: cargo-fuzz builds for its own target by default, which is musl when it was
+# installed as a static binary (as in the CI image)
+HOST := $(shell rustc -vV | sed -n 's/^host: //p')
+
+## Every fuzz target builds (nightly, AddressSanitizer). The seeds and regressions replay in a
+## normal test (fuzzing::tests).
+fuzz-build:
+	cd crates/lamelle-jpeg && cargo +$(NIGHTLY) fuzz build -a --target $(HOST)
+
+## One fuzz target (FUZZ_TARGET: decode, tables or differential) for FUZZ_SECONDS, from its seeds
+## (differential: those of decode) and the corpus of earlier runs (fuzz/corpus/<target>). Failing
+## inputs go to fuzz/artifacts/<target>. LAMELLE_JPEG_SIMD caps the instruction set.
+FUZZ_SECONDS ?= 60
+FUZZ_TARGET ?= decode
+FUZZ_SEEDS = $(if $(filter differential,$(FUZZ_TARGET)),decode,$(FUZZ_TARGET))
+fuzz:
+	mkdir -p crates/lamelle-jpeg/fuzz/corpus/$(FUZZ_TARGET)
+	cd crates/lamelle-jpeg && cargo +$(NIGHTLY) fuzz run -a --target $(HOST) $(FUZZ_TARGET) \
+		fuzz/corpus/$(FUZZ_TARGET) fuzz/seeds/$(FUZZ_SEEDS) -- \
+		-max_total_time=$(FUZZ_SECONDS) -rss_limit_mb=2048 -max_len=65536 -timeout=30
+
+## The tests under AddressSanitizer (nightly): the Rust code and its standard library
+## instrumented (-Zbuild-std); --target keeps build scripts uninstrumented. Out-of-bounds loads
+## and stores of the vector kernels show here.
+asan:
+	RUSTFLAGS="-Zsanitizer=address" CARGO_PROFILE_DEV_DEBUG=line-tables-only ASAN_OPTIONS=detect_leaks=1 \
+		cargo +$(NIGHTLY) nextest run -p lamelle-jpeg --all-features --no-fail-fast \
+		-Zbuild-std --target $(HOST)
+
+## The same under MemorySanitizer: reads of uninitialised memory (no C code to instrument).
+msan:
+	RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+		cargo +$(NIGHTLY) nextest run -p lamelle-jpeg --all-features --no-fail-fast \
+		-Zbuild-std --target $(HOST)
+
+## Miri (nightly) on the unit tests, the vector kernels' included (Miri runs SSE2 and AVX2
+## intrinsics): undefined behaviour in the unsafe code. Under Miri the tests take fewer inputs.
+miri:
+	MIRIFLAGS=-Zmiri-disable-isolation cargo +$(NIGHTLY) miri nextest run -p lamelle-jpeg --lib \
+		--all-features --no-fail-fast
+
+## Coverage of the tests (cargo-llvm-cov), as lcov.info.
+coverage:
+	cargo llvm-cov clean --workspace
+	CARGO_PROFILE_DEV_DEBUG=0 cargo llvm-cov nextest -p lamelle-jpeg --all-features --lcov --output-path lcov.info
+
+# The tile corpora of the benchmark and of `make parity` in CI: a prefix of the slide bucket of
+# lamelle (Cloudflare R2, read with the AWS CLI and the AWS_* variables), one directory per
+# corpus, listed with their SHA-256 in bench/corpus.tsv.
+CORPUS_BUCKET ?= s3://lamelle-ci-assets/codecs/jpeg
+CORPUS_DIR ?= $(CURDIR)/target/corpus
+BENCH_OUT ?= $(CURDIR)/target/bench
+BENCH_ROUNDS ?= 7
+BENCH_REPS ?= 5
+BENCH_CORPORA ?= svs philips ndpi bif dense rgb gray
+# one core: the second when there is one (the first takes the interrupts)
+BENCH_CPU ?= $(shell [ "$$(nproc)" -gt 1 ] && echo 1 || echo 0)
+
+## Downloads the corpora to CORPUS_DIR, then checks them.
+pull-corpus:
+	mkdir -p $(CORPUS_DIR)
+	aws s3 sync --only-show-errors --size-only $(CORPUS_BUCKET)/ $(CORPUS_DIR)/
+	$(MAKE) check-corpus
+
+## Every file of bench/corpus.tsv is in CORPUS_DIR with its SHA-256.
+check-corpus:
+	cd $(CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
+
+## The benchmark (bench/README.md): every decoder on each corpus of BENCH_CORPORA, RGB into a
+## buffer, on core BENCH_CPU; pixels checked against libjpeg-turbo first. Results in BENCH_OUT.
+bench:
+	cargo build --release --locked -p lamelle-codecs-bench
+	taskset -c $(BENCH_CPU) target/release/lamelle-codecs-bench run --rounds $(BENCH_ROUNDS) --reps $(BENCH_REPS) \
+		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
+		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
+
+## The bench site from BENCH_OUT alone (no history), in target/site, as the pages job writes it.
+bench-site:
+	rm -rf target/site-artifacts && mkdir -p target/site-artifacts/extra-0-1-bench-local
+	cp $(BENCH_OUT)/summary.json target/site-artifacts/extra-0-1-bench-local/
+	python3 -I bench/ci/pages.py --artifacts target/site-artifacts --site "" --out target/site \
+		--sha $$(git rev-parse HEAD) --ref develop --event local --run-url local \
+		--date "$$(git show -s --format=%cI HEAD)" --message "$$(git show -s --format=%s HEAD)"
+
+## Serves target/site on PORT (default 18767).
+PORT ?= 18767
+bench-preview:
+	cd target/site && python3 -m http.server $(PORT)

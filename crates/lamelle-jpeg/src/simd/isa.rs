@@ -45,6 +45,15 @@ impl Isa {
     }
 
     pub(crate) fn current() -> Self {
+        #[cfg(feature = "fuzzing")]
+        if let Some(isa) = OVERRIDE.get() {
+            return isa.min(Self::detected());
+        }
+        Self::detected()
+    }
+
+    /// The instruction set of this process, chosen once.
+    fn detected() -> Self {
         static CURRENT: OnceLock<Isa> = OnceLock::new();
         *CURRENT.get_or_init(|| {
             let best = Self::best();
@@ -56,4 +65,38 @@ impl Isa {
             }
         })
     }
+}
+
+#[cfg(feature = "fuzzing")]
+std::thread_local! {
+    /// For the fuzz targets: the instruction set of this thread, at most the processor's.
+    static OVERRIDE: core::cell::Cell<Option<Isa>> = const { core::cell::Cell::new(None) };
+}
+
+/// For the fuzz targets: every instruction set this processor runs, by name.
+#[cfg(feature = "fuzzing")]
+pub(crate) fn available() -> Vec<&'static str> {
+    let best = Isa::detected();
+    [
+        ("scalar", Isa::Scalar),
+        ("sse2", Isa::Sse2),
+        ("avx2", Isa::Avx2),
+        ("neon", Isa::Neon),
+        ("simd128", Isa::Simd128),
+    ]
+    .into_iter()
+    .filter(|&(_, isa)| {
+        isa == Isa::Scalar || isa == best || (isa == Isa::Sse2 && best == Isa::Avx2)
+    })
+    .map(|(name, _)| name)
+    .collect()
+}
+
+/// For the fuzz targets: runs `run` with the instruction set `name` on this thread.
+#[cfg(feature = "fuzzing")]
+pub(crate) fn with<T>(name: &str, run: impl FnOnce() -> T) -> T {
+    OVERRIDE.set(Isa::named(name));
+    let result = run();
+    OVERRIDE.set(None);
+    result
 }

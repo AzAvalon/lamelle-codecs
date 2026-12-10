@@ -25,6 +25,8 @@ mod upsample;
 mod vector;
 
 pub(crate) use idct_dispatch::{Out, inverse_transform};
+#[cfg(feature = "fuzzing")]
+pub(crate) use isa::{available as available_isas, with as with_isa};
 pub(crate) use rows::{
     rgb_row, rgba_row, upsample_h2v1, upsample_h2v2, ycc_h2v1_rgb_row, ycc_h2v1_rgba_row,
     ycc_h2v2_rgb_row, ycc_h2v2_rgba_row, ycc_rgb_row, ycc_rgba_row,
