@@ -4,6 +4,7 @@
 :root {
   --lamelle: #0072b2;         /* lamelle-jpeg: blue */
   --lamelle-scalar: #56b4e9;  /* lamelle-jpeg, scalar: sky blue */
+  --lamelle-relaxed: #000000; /* lamelle-jpeg, WebAssembly relaxed-simd: black (white in dark) */
   --turbo: #e69f00;           /* libjpeg-turbo (crate): orange */
   --turbo-c: #d55e00;         /* libjpeg-turbo (C): vermilion */
   --zune: #cc79a7;            /* zune-jpeg: reddish purple */
@@ -25,6 +26,7 @@
 @media (prefers-color-scheme: dark) {
   .viz-root, :root {
     color-scheme: dark;
+    --lamelle-relaxed: #ffffff;
     --surface-1: #1a1a19;
     --surface-2: #232322;
     --text-primary: #f0efec;

@@ -17,6 +17,7 @@ export const METRICS = {
 // place colours are set): {id, label, lib, storage, variant, colour}.
 export const SERIES = [
   { id: "lamelle-jpeg", label: "lamelle-jpeg", lib: "lamelle-jpeg", storage: "mem", variant: "simd", colour: "--lamelle" },
+  { id: "lamelle-jpeg-relaxed", label: "lamelle-jpeg, relaxed-simd", lib: "lamelle-jpeg", storage: "mem", variant: "relaxed", colour: "--lamelle-relaxed" },
   { id: "lamelle-jpeg-scalar", label: "lamelle-jpeg, scalar", lib: "lamelle-jpeg", storage: "mem", variant: "scalar", colour: "--lamelle-scalar" },
   { id: "libjpeg-turbo", label: "libjpeg-turbo (turbojpeg crate)", lib: "libjpeg-turbo", storage: "mem", variant: "plain", colour: "--turbo" },
   { id: "libjpeg-turbo-c", label: "libjpeg-turbo 3.2 (C)", lib: "libjpeg-turbo-c", storage: "mem", variant: "plain", colour: "--turbo-c" },
