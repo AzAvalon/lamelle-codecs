@@ -8,23 +8,28 @@ use crate::{DecodeOptions, Decoder, Error, frame_content_size};
 /// The largest output the targets decode into.
 pub const MAX_OUTPUT: usize = 4 << 20;
 
+#[cfg(feature = "simd")]
+use crate::simd::{available_isas, with_isa};
+
+/// Without the kernels, the safe code is the only instruction set.
+#[cfg(not(feature = "simd"))]
+fn available_isas() -> Vec<&'static str> {
+    vec!["scalar"]
+}
+
+#[cfg(not(feature = "simd"))]
+fn with_isa<T>(_: &str, run: impl FnOnce() -> T) -> T {
+    run()
+}
+
 /// Every instruction set of this processor, by name (`scalar` first).
 pub fn instruction_sets() -> Vec<&'static str> {
-    #[cfg(feature = "simd")]
-    return crate::simd::available_isas();
-    #[cfg(not(feature = "simd"))]
-    vec!["scalar"]
+    available_isas()
 }
 
 /// Runs `run` with the instruction set `name` on this thread.
 pub fn with_instruction_set<T>(name: &str, run: impl FnOnce() -> T) -> T {
-    #[cfg(feature = "simd")]
-    return crate::simd::with_isa(name, run);
-    #[cfg(not(feature = "simd"))]
-    {
-        let _ = name;
-        run()
-    }
+    with_isa(name, run)
 }
 
 /// What a mode byte asks for.

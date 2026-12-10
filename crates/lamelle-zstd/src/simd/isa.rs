@@ -15,33 +15,42 @@ pub(crate) enum Isa {
     Neon,
 }
 
+/// By the names that `LAMELLE_ZSTD_SIMD` and the fuzz targets give.
+const NAMES: [(&str, Isa); 4] = [
+    ("scalar", Isa::Scalar),
+    ("sse2", Isa::Sse2),
+    ("avx2", Isa::Avx2),
+    ("neon", Isa::Neon),
+];
+
 impl Isa {
     fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "scalar" => Self::Scalar,
-            "sse2" => Self::Sse2,
-            "avx2" => Self::Avx2,
-            "neon" => Self::Neon,
-            _ => return None,
-        })
+        NAMES
+            .iter()
+            .find(|(it, _)| *it == name)
+            .map(|&(_, isa)| isa)
     }
 
     /// The best that the processor has.
     fn best() -> Self {
         #[cfg(target_arch = "x86_64")]
-        if std::is_x86_feature_detected!("avx2")
-            && std::is_x86_feature_detected!("bmi1")
-            && std::is_x86_feature_detected!("bmi2")
-            && std::is_x86_feature_detected!("lzcnt")
         {
-            return Self::Avx2;
+            let all = std::is_x86_feature_detected!("avx2")
+                && std::is_x86_feature_detected!("bmi1")
+                && std::is_x86_feature_detected!("bmi2")
+                && std::is_x86_feature_detected!("lzcnt");
+            return if all { Self::Avx2 } else { Self::Sse2 };
         }
-        #[cfg(target_arch = "x86_64")]
-        return Self::Sse2;
         #[cfg(target_arch = "aarch64")]
         return Self::Neon;
         #[allow(unreachable_code, reason = "reached on targets without kernels")]
         Self::Scalar
+    }
+
+    /// Whether a processor whose best is `best` runs `self`: the safe code, its best, and SSE2
+    /// below AVX2.
+    fn runs_on(self, best: Self) -> bool {
+        self == Self::Scalar || self == best || (self == Self::Sse2 && best == Self::Avx2)
     }
 
     pub(crate) fn current() -> Self {
@@ -52,17 +61,16 @@ impl Isa {
         Self::detected()
     }
 
-    /// The instruction set of this process, chosen once.
+    /// The instruction set of this process, chosen once: a cap below the best is honoured.
     fn detected() -> Self {
         static CURRENT: OnceLock<Isa> = OnceLock::new();
         *CURRENT.get_or_init(|| {
             let best = Self::best();
             let cap = std::env::var("LAMELLE_ZSTD_SIMD").ok();
-            match cap.as_deref().and_then(Self::named) {
-                // Within one family: SSE2 below AVX2; any cap below what is there is honoured.
-                Some(cap) if cap < best && (cap == Self::Scalar || cap == Self::Sse2) => cap,
-                _ => best,
-            }
+            cap.as_deref()
+                .and_then(Self::named)
+                .filter(|&cap| cap < best && cap.runs_on(best))
+                .unwrap_or(best)
         })
     }
 }
@@ -77,18 +85,8 @@ std::thread_local! {
 #[cfg(feature = "fuzzing")]
 pub(crate) fn available() -> Vec<&'static str> {
     let best = Isa::detected();
-    [
-        ("scalar", Isa::Scalar),
-        ("sse2", Isa::Sse2),
-        ("avx2", Isa::Avx2),
-        ("neon", Isa::Neon),
-    ]
-    .into_iter()
-    .filter(|&(_, isa)| {
-        isa == Isa::Scalar || isa == best || (isa == Isa::Sse2 && best == Isa::Avx2)
-    })
-    .map(|(name, _)| name)
-    .collect()
+    let runs = NAMES.into_iter().filter(|&(_, isa)| isa.runs_on(best));
+    runs.map(|(name, _)| name).collect()
 }
 
 /// For the fuzz targets: runs `run` with the instruction set `name` on this thread.
