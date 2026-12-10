@@ -180,9 +180,15 @@ mod tests {
                     .filter(|path| !path.file_name().is_some_and(|it| it == ".gitkeep"))
                     .collect();
                 paths.sort();
-                // Miri runs ~100x slower: every 8th seed, every regression
-                let step = if cfg!(miri) && kind == "seeds" { 8 } else { 1 };
-                for path in paths.into_iter().step_by(step) {
+                // Miri (15 s for a 2 KiB file, 2 minutes for 16 KiB): files of at most 4 KiB, one
+                // seed per target, so the decode paths keep UB coverage in about a minute
+                if cfg!(miri) {
+                    paths.retain(|path| std::fs::metadata(path).unwrap().len() <= 4096);
+                    if kind == "seeds" {
+                        paths.truncate(1);
+                    }
+                }
+                for path in paths {
                     run(&std::fs::read(path).unwrap());
                     replayed += 1;
                 }
