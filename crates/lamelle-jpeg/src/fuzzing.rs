@@ -175,11 +175,14 @@ mod tests {
                 let Ok(entries) = std::fs::read_dir(fuzz.join(kind).join(target)) else {
                     continue;
                 };
-                for entry in entries {
-                    let path = entry.unwrap().path();
-                    if path.file_name().is_some_and(|it| it == ".gitkeep") {
-                        continue;
-                    }
+                let mut paths: Vec<_> = entries
+                    .map(|entry| entry.unwrap().path())
+                    .filter(|path| !path.file_name().is_some_and(|it| it == ".gitkeep"))
+                    .collect();
+                paths.sort();
+                // Miri runs ~100x slower: every 8th seed, every regression
+                let step = if cfg!(miri) && kind == "seeds" { 8 } else { 1 };
+                for path in paths.into_iter().step_by(step) {
                     run(&std::fs::read(path).unwrap());
                     replayed += 1;
                 }
