@@ -137,8 +137,14 @@ pub mod libzstd {
     /// libzstd's content of `src`, into a buffer of `room` bytes (`ZSTD_decompressDCtx`).
     pub fn decompress(src: &[u8], room: usize) -> Result<Vec<u8>, usize> {
         let mut decompressor = zstd::bulk::Decompressor::new().unwrap();
+        // libzstd's largest window: 2^31, 2^30 on 32-bit targets (ZSTD_WINDOWLOG_MAX_32)
+        let most = if cfg!(target_pointer_width = "32") {
+            30
+        } else {
+            31
+        };
         decompressor
-            .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(31))
+            .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(most))
             .unwrap();
         let mut out = vec![0; room];
         match decompressor.decompress_to_buffer(src, &mut out) {
