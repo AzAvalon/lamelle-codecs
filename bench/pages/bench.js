@@ -41,8 +41,8 @@ export function legend(series) {
 // what identifies a measurement, as lamelle-bench's report (lib first)
 export const KEY = ["lib", "slide", "scenario", "storage", "variant", "threads", "pass"];
 
-// where the runs are: data/ (the site), or ?data=<dir>/ for a result set kept in the repository
-// (?data=../results/0.1.0/, with `python3 -m http.server` run at the repository root)
+// where the runs are: data/ (the site, GitHub runners only), or ?data=<dir>/ for a local copy of
+// it. The reference run of BENCH.md (bench/results/) is never shown here.
 export const DATA = new URLSearchParams(location.search).get("data") ?? "data/";
 
 async function getJSON(path) {
