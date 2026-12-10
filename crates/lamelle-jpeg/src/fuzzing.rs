@@ -71,8 +71,8 @@ pub fn decode_on_every_isa(data: &[u8], options: &DecodeOptions) -> Option<Resul
 /// size of its tiles would refuse them.
 const MAX_PIXELS: u64 = 1 << 22;
 
-/// The options a mode byte picks: format (bits 0 and 1), scale (bits 2 to 4) and colour
-/// transform (bits 5 and 6).
+/// The options a mode byte picks: format (bits 0 and 1), scale (bits 2 to 4), colour
+/// transform (bits 5 and 6; 3 asks for the planes, [`wants_planes`]) and lenient decoding (bit 7).
 pub fn options(mode: u8) -> DecodeOptions {
     let format = match mode & 3 {
         0 => PixelFormat::Rgb,
@@ -87,9 +87,16 @@ pub fn options(mode: u8) -> DecodeOptions {
     DecodeOptions::new(format)
         .with_scale((mode >> 2 & 7) + 1)
         .with_color_transform(transform)
+        .with_strict(mode & 0x80 == 0)
 }
 
-/// Decodes `data` with `decoder`; `None` if its frame is too large to try.
+/// Whether a mode byte asks for the planes of the components ([`Decoder::decode_planes_into`]).
+pub fn wants_planes(mode: u8) -> bool {
+    mode >> 5 & 3 == 3
+}
+
+/// Decodes `data` with `decoder`; `None` if its frame is too large to try. An image of more than
+/// 8 bits gives its samples little-endian ([`Decoder::decode_into_u16`]).
 pub fn decode_with(
     decoder: &mut Decoder,
     data: &[u8],
@@ -104,11 +111,71 @@ pub fn decode_with(
         return None;
     }
     let stride = width as usize * options.format.bytes_per_pixel();
-    let mut out = vec![0; stride * height as usize];
-    Some(match decoder.decode_into(data, options, &mut out, stride) {
-        Ok(_) => Ok(out),
-        Err(error) => Err(checked(error)),
-    })
+    let len = stride * height as usize;
+    let result = if header.is_wide() {
+        let mut out = vec![0u16; len];
+        let result = decoder.decode_into_u16(data, options, &mut out, stride);
+        result.map(|_| out.iter().flat_map(|it| it.to_le_bytes()).collect())
+    } else {
+        let mut out = vec![0; len];
+        decoder
+            .decode_into(data, options, &mut out, stride)
+            .map(|_| out)
+    };
+    Some(result.map_err(checked))
+}
+
+/// The planes of `data` ([`Decoder::decode_planes_into`]), each row as wide as the plane.
+pub fn decode_planes_with(
+    decoder: &mut Decoder,
+    data: &[u8],
+    options: &DecodeOptions,
+) -> Option<Result<Vec<u8>, Error>> {
+    let header = match decoder.read_header(data) {
+        Ok(header) => header,
+        Err(error) => return Some(Err(checked(error))),
+    };
+    if u64::from(header.width) * u64::from(header.height) > MAX_PIXELS {
+        return None;
+    }
+    let (mut strides, mut len) = ([0; 4], 0);
+    for (index, stride) in strides
+        .iter_mut()
+        .enumerate()
+        .take(header.components.into())
+    {
+        let (width, height) = header.plane_size(index)?;
+        *stride = width as usize;
+        len += width as usize * height as usize;
+    }
+    let strides = strides.get(..header.components.into())?;
+    let mut out = vec![0; len];
+    let result = decoder.decode_planes_into(data, options, &mut out, strides);
+    Some(result.map(|_| out).map_err(checked))
+}
+
+/// The headers alone: what they say holds together, and a decode that succeeds read them too.
+pub fn header(data: &[u8]) {
+    let Some((&mode, stream)) = data.split_first() else {
+        return;
+    };
+    let mut decoder = Decoder::new();
+    let Ok(header) = decoder.read_header(stream) else {
+        if let Some(Ok(_)) = decode_with(&mut decoder, stream, &options(mode)) {
+            panic!("decoded a file whose headers it refuses");
+        }
+        return;
+    };
+    assert!(header.width > 0 && header.height > 0 && header.components > 0);
+    assert!(header.precision >= 2 && header.precision <= 16);
+    for index in 0..usize::from(header.components) {
+        let (width, height) = header.plane_size(index).unwrap_or_default();
+        assert!(width > 0 && width <= header.width && height > 0 && height <= header.height);
+    }
+    for eighths in 0..=9 {
+        let (width, height) = header.scaled_size(eighths);
+        assert!(width > 0 && width <= header.width && height > 0 && height <= header.height);
+    }
 }
 
 fn checked(error: Error) -> Error {
@@ -123,7 +190,11 @@ pub fn decode(data: &[u8]) {
     let Some((&mode, stream)) = data.split_first() else {
         return;
     };
-    let _ = decode_with(&mut Decoder::new(), stream, &options(mode));
+    if wants_planes(mode) {
+        let _ = decode_planes_with(&mut Decoder::new(), stream, &options(mode));
+    } else {
+        let _ = decode_with(&mut Decoder::new(), stream, &options(mode));
+    }
 }
 
 /// A mode byte, a 2-byte little-endian length, a table-specification stream of that length, then
@@ -171,6 +242,7 @@ mod tests {
                 ("decode", decode as fn(&[u8])),
                 ("tables", decode_with_tables),
                 ("differential", differential_replay),
+                ("header", header),
             ] {
                 let Ok(entries) = std::fs::read_dir(fuzz.join(kind).join(target)) else {
                     continue;
