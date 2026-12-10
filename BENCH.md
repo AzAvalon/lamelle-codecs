@@ -3,6 +3,7 @@
 How fast lamelle-jpeg decodes slide tiles, against libjpeg-turbo, zune-jpeg, petunia-jpeg and
 Bun's JPEG decoder. lamelle-jpeg is not released yet: the native runs measured commit 98bdc3f,
 the WebAssembly run commit 88fbc60.
+[zstd](#zstd) below: lamelle-zstd against libzstd, ruzstd, petunia-zstd and Bun's zstd decoder.
 
 The full tables, one line per measured cell, are
 [bench/results/98bdc3f/cells.tsv](bench/results/98bdc3f/cells.tsv) (native) and
@@ -131,3 +132,87 @@ Megapixels per second; in brackets, the speed against libjpeg-turbo through the 
 
 Lossless 8-bit (100 synthetic images, RGB), Mpx/s: on x86-64 lamelle-jpeg 102, libjpeg-turbo 69
 (crate) and 70 (C), Bun 70; on arm64 lamelle-jpeg 77, libjpeg-turbo 58 (crate and C), Bun 78.
+
+## zstd
+
+How fast lamelle-zstd decodes zstd frames of slides, against libzstd, ruzstd, petunia-zstd and
+Bun's zstd decoder. lamelle-zstd is not released yet: the run measured commit 50080de. The full
+table is [bench/results/50080de-zstd/cells.tsv](bench/results/50080de-zstd/cells.tsv). Like the
+JPEG numbers above, they come from one run on dedicated AWS machines and are never compared with
+GitHub's runners.
+
+- **Machines:** the same as above: x86-64 on an AWS m6a.2xlarge (AMD EPYC 7R13), arm64 on an AWS
+  m7g.2xlarge (Graviton3), one pod per machine. WebAssembly ran under Node.js 24.23.0 on the
+  x86-64 machine.
+- **Build:** release profile, Rust 1.99.0, the repository's flags (`.cargo/config.toml`).
+  WebAssembly is wasm32-wasip1, built with and without simd128.
+- **Decoders:** lamelle-zstd, which picks its kernels at run time (assembly and vectors on x86-64
+  and aarch64), and the same capped at its safe code. libzstd 1.5.7 through the zstd crate
+  0.14.5, a reused context. ruzstd 0.9.1 and petunia-zstd 0.1.2, each the latest release, a
+  reused decoder. Bun's zstd decoder at commit fdefac45 is a local build, not a crate (Rust
+  nightly-2026-11-14, fat LTO, `target-cpu=x86-64-v3` on x86-64), run as an external command;
+  the repository's benchmark never builds it.
+- **Method:** as for JPEG: each frame of a corpus decoded into a buffer the caller owns, all files
+  in memory, one core whose SMT sibling stays idle, one process per measurement, two warm-up
+  passes then 7 timed passes (the median counts), 7 rounds (the median of the rounds). The speed
+  is in MB of output per second.
+- **Corpora:** the two Zeiss CZI SlidePreview subblocks, a 16-bit gray plane of the first at four
+  levels, and 199 tiles of 8-bit RGB as libtiff writes them, listed in
+  [bench/README.md](bench/README.md#zstd) and [bench/corpus-zstd.tsv](bench/corpus-zstd.tsv).
+- **Bytes:** before a decoder is timed, its output is checked against libzstd's. Every decoder,
+  Bun's and every WebAssembly build included, gives the same bytes on every frame.
+
+MB of output per second, higher is better. In brackets: the speed against libzstd on the same
+machine.
+
+### x86-64 (AMD EPYC 7R13), zstd
+
+| Corpus | lamelle-zstd | lamelle-zstd, scalar | libzstd (crate) | ruzstd | petunia-zstd | Bun (local build, not a crate) | lamelle-zstd ÷ Bun |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| czi-zstd0 | 1414 (x1.40) | 283 (x0.28) | 1013 (x1.00) | 277 (x0.27) | 920 (x0.91) | 1417 (x1.40) | x1.00 |
+| czi-zstd1 | 2380 (x1.16) | 401 (x0.20) | 2050 (x1.00) | 361 (x0.18) | 1826 (x0.89) | 2372 (x1.16) | x1.00 |
+| gray16-l01 | 1580 (x1.30) | 249 (x0.20) | 1219 (x1.00) | 231 (x0.19) | 1087 (x0.89) | 1579 (x1.30) | x1.00 |
+| gray16-l03 | 1282 (x1.37) | 249 (x0.27) | 935 (x1.00) | 263 (x0.28) | 848 (x0.91) | 1280 (x1.37) | x1.00 |
+| gray16-l03-checksum | 1191 (x1.36) | 246 (x0.28) | 878 (x1.00) | 262 (x0.30) | 849 (x0.97) | 1202 (x1.37) | x0.99 |
+| gray16-l09 | 1352 (x1.36) | 254 (x0.26) | 991 (x1.00) | 253 (x0.26) | 904 (x0.91) | 1354 (x1.37) | x1.00 |
+| gray16-l19 | 1448 (x1.37) | 269 (x0.26) | 1055 (x1.00) | 263 (x0.25) | 940 (x0.89) | 1468 (x1.39) | x0.99 |
+| tiff-l3 | 1367 (x1.32) | 256 (x0.25) | 1034 (x1.00) | 243 (x0.23) | 946 (x0.92) | 1372 (x1.33) | x1.00 |
+| tiff-l9 | 1405 (x1.37) | 267 (x0.26) | 1025 (x1.00) | 252 (x0.25) | 941 (x0.92) | 1421 (x1.39) | x0.99 |
+| tiff-l3-checksum | 1326 (x1.34) | 256 (x0.26) | 987 (x1.00) | 248 (x0.25) | 971 (x0.98) | 1335 (x1.35) | x0.99 |
+
+### arm64 (Graviton3), zstd
+
+| Corpus | lamelle-zstd | lamelle-zstd, scalar | libzstd (crate) | ruzstd | petunia-zstd | Bun (local build, not a crate) | lamelle-zstd ÷ Bun |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| czi-zstd0 | 1202 (x1.29) | 253 (x0.27) | 933 (x1.00) | 237 (x0.25) | 732 (x0.78) | 1203 (x1.29) | x1.00 |
+| czi-zstd1 | 2128 (x1.09) | 328 (x0.17) | 1952 (x1.00) | 296 (x0.15) | 1512 (x0.78) | 1838 (x0.94) | x1.16 |
+| gray16-l01 | 1361 (x1.25) | 232 (x0.21) | 1088 (x1.00) | 211 (x0.19) | 911 (x0.84) | 1362 (x1.25) | x1.00 |
+| gray16-l03 | 1192 (x1.36) | 266 (x0.30) | 875 (x1.00) | 250 (x0.29) | 752 (x0.86) | 1185 (x1.35) | x1.01 |
+| gray16-l03-checksum | 1095 (x1.31) | 261 (x0.31) | 837 (x1.00) | 250 (x0.30) | 752 (x0.90) | 1084 (x1.29) | x1.01 |
+| gray16-l09 | 1241 (x1.36) | 265 (x0.29) | 915 (x1.00) | 242 (x0.26) | 784 (x0.86) | 1237 (x1.35) | x1.00 |
+| gray16-l19 | 1263 (x1.32) | 264 (x0.28) | 956 (x1.00) | 233 (x0.24) | 810 (x0.85) | 1243 (x1.30) | x1.02 |
+| tiff-l3 | 1208 (x1.27) | 233 (x0.24) | 949 (x1.00) | 214 (x0.23) | 793 (x0.83) | 1193 (x1.26) | x1.01 |
+| tiff-l9 | 1238 (x1.29) | 250 (x0.26) | 958 (x1.00) | 224 (x0.23) | 803 (x0.84) | 1237 (x1.29) | x1.00 |
+| tiff-l3-checksum | 1135 (x1.23) | 231 (x0.25) | 923 (x1.00) | 217 (x0.23) | 811 (x0.88) | 1115 (x1.21) | x1.02 |
+
+On czi-zstd1, a frame of mostly Huffman-coded literals, lamelle-zstd builds its table of literal
+pairs from fewer symbols on aarch64 than on x86-64 (commit 50080de); Bun's decoder does not, and
+runs at x0.94 of libzstd there.
+
+### WebAssembly (Node.js on the x86-64 machine), zstd
+
+libzstd does not run here, so there is no ratio. lamelle-zstd runs its safe code on WebAssembly
+(its kernels are x86-64 and aarch64 only), and petunia-zstd is about three times as fast.
+
+| Corpus | lamelle-zstd, simd128 | lamelle-zstd, no simd128 | ruzstd | petunia-zstd |
+|---|---:|---:|---:|---:|
+| czi-zstd0 | 207 | 208 | 178 | 619 |
+| czi-zstd1 | 337 | 337 | 265 | 1098 |
+| gray16-l01 | 188 | 190 | 163 | 662 |
+| gray16-l03 | 191 | 193 | 183 | 559 |
+| gray16-l03-checksum | 190 | 190 | 183 | 561 |
+| gray16-l09 | 193 | 193 | 174 | 587 |
+| gray16-l19 | 170 | 195 | 170 | 600 |
+| tiff-l3 | 206 | 206 | 173 | 606 |
+| tiff-l9 | 214 | 214 | 177 | 612 |
+| tiff-l3-checksum | 207 | 206 | 177 | 619 |
