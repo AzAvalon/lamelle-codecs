@@ -2,14 +2,15 @@
 
 use crate::array::At;
 use crate::tables::{
-    LITERAL_LENGTH, MATCH_LENGTH, OFFSET, REFILLED, Tables, extra_bits_and_prefix, next_state,
-    state_bits,
+    LITERAL_LENGTH, MATCH_LENGTH, OFFSET, REFILLED, ROWS_MAX, Tables, extra_bits_and_prefix,
+    next_state, state_bits,
 };
 
 /// How many sequences go together in the kernels.
 pub(crate) const GROUP: usize = 8;
 pub(crate) const MIN_MATCH: u32 = 3;
 
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Sequence {
     pub(crate) literal_len: u32,
     pub(crate) match_len: u32,
@@ -62,7 +63,8 @@ pub(crate) fn low_bits(value: u64, count: u32) -> u64 {
     if cfg!(all(target_arch = "x86_64", not(target_feature = "bmi2"))) {
         value & u64::from(*MASKS.at(count as usize % 256))
     } else {
-        value & !u64::MAX.wrapping_shl(count)
+        // `count` is below 64: `bzhi` with BMI2.
+        value & 1u64.wrapping_shl(count).wrapping_sub(1)
     }
 }
 
@@ -81,7 +83,8 @@ struct Bits<'a> {
     word: u64,
     /// How many bits of `word` are below `end`.
     avail: u32,
-    end: isize,
+    /// The bit of `src` that is bit 0 of `word`.
+    base: isize,
 }
 
 impl<'a> Bits<'a> {
@@ -91,17 +94,25 @@ impl<'a> Bits<'a> {
             src,
             word: 0,
             avail: 0,
-            end,
+            base: end,
         };
         bits.refill();
         bits
     }
 
+    /// Where the unread bits end.
+    #[inline(always)]
+    fn end(&self) -> isize {
+        self.base + self.avail as isize
+    }
+
     #[inline(always)]
     fn refill(&mut self) {
-        let start = (self.end - REFILLED as isize) >> 3;
+        let end = self.end();
+        let start = (end - REFILLED as isize) >> 3;
         self.word = load(self.src, start);
-        self.avail = (self.end - 8 * start) as u32;
+        self.base = 8 * start;
+        self.avail = (end - self.base) as u32;
     }
 
     /// Unless `count` bits are there.
@@ -116,8 +127,78 @@ impl<'a> Bits<'a> {
     #[inline(always)]
     fn read(&mut self, count: u32) -> u32 {
         self.avail = self.avail.wrapping_sub(count);
-        self.end -= count as isize;
-        low_bits(self.word.wrapping_shr(self.avail), count) as u32
+        // `count` is below 32: `bzhi` with BMI2.
+        (self.word.wrapping_shr(self.avail) as u32) & 1u32.wrapping_shl(count).wrapping_sub(1)
+    }
+}
+
+/// A row as [`decode_portable`] reads it, a field at a time.
+#[derive(Clone, Copy, Default)]
+#[repr(C)]
+pub(crate) struct Entry {
+    /// What the extra bits are added to (with the shortest match for a match length).
+    base: u32,
+    /// What the state bits are added to.
+    next: u16,
+    state_bits: u8,
+    extra_bits: u8,
+}
+
+impl Entry {
+    #[inline(always)]
+    pub(crate) fn new(row: u64, kind: usize) -> Self {
+        let (count, prefix) = extra_bits_and_prefix((row >> 32) as u32, kind);
+        Self {
+            base: (prefix << count) + if kind == MATCH_LENGTH { MIN_MATCH } else { 0 },
+            next: next_state(row) as u16,
+            state_bits: state_bits(row) as u8,
+            extra_bits: count as u8,
+        }
+    }
+}
+
+/// By kind and state.
+pub(crate) struct Entries {
+    pub(crate) literal_lengths: [Entry; ROWS_MAX],
+    pub(crate) offsets: [Entry; ROWS_MAX / 2],
+    pub(crate) match_lengths: [Entry; ROWS_MAX],
+}
+
+/// What [`decode`] decodes, from the [`Entry`] of each state's row.
+#[inline(always)]
+pub(crate) fn decode_portable(
+    entries: &Entries,
+    src: &[u8],
+    (end, states): (&mut isize, &mut [usize; 3]),
+    has_next: bool,
+    repeats: &mut [u32; GROUP],
+) -> Sequence {
+    let [a, b, c] = *states;
+    let literal_length = entries.literal_lengths.at(a);
+    let offset = entries.offsets.at(b);
+    let match_length = entries.match_lengths.at(c);
+    let mut bits = Bits::new(src, *end);
+    let number =
+        |bits: &mut Bits<'_>, entry: &Entry| entry.base + bits.read(u32::from(entry.extra_bits));
+    let value = number(&mut bits, offset);
+    bits.refill_below(32);
+    let match_len = number(&mut bits, match_length);
+    let literal_len = number(&mut bits, literal_length);
+    if has_next {
+        bits.refill_below(26);
+        let next = |bits: &mut Bits<'_>, entry: &Entry| {
+            usize::from(entry.next) + bits.read(u32::from(entry.state_bits)) as usize
+        };
+        let literal_lengths = next(&mut bits, literal_length);
+        let match_lengths = next(&mut bits, match_length);
+        let offsets = next(&mut bits, offset);
+        *states = [literal_lengths, offsets, match_lengths];
+    }
+    *end = bits.end();
+    Sequence {
+        literal_len,
+        match_len,
+        offset: resolve(repeats, value, literal_len),
     }
 }
 
@@ -220,7 +301,7 @@ pub(crate) fn decode(
             *states.at_mut(kind) = next_state(row) + bits.read(state_bits(row)) as usize;
         }
     }
-    *end = bits.end;
+    *end = bits.end();
     Sequence {
         literal_len,
         match_len,
