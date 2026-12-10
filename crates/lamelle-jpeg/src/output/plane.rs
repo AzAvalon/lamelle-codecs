@@ -130,6 +130,20 @@ impl Plane {
         self.top += self.strip_height;
     }
 
+    /// For the fused upsampling and colour kernels: the chroma rows of pixel row `y`, starting one
+    /// sample early (margins filled), and whether they blend two rows (2 by 2) or one (2 by 1).
+    #[cfg(feature = "simd")]
+    pub(super) fn chroma_rows(&self, y: usize) -> Option<([&[u8]; 2], bool)> {
+        match self.upsampling {
+            Upsampling::BlendH2V2 => Some((self.nearest_rows(y, 1), true)),
+            Upsampling::BlendH2V1 => {
+                let row = self.row(y, 1);
+                Some(([row, row], false))
+            }
+            _ => None,
+        }
+    }
+
     /// One sample for each pixel of row `y` of the image.
     #[inline(always)]
     pub(super) fn full_row(&mut self, y: usize) -> &[u8] {

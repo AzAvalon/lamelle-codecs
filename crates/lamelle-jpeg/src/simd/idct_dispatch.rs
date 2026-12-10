@@ -53,18 +53,47 @@ impl Out<'_> {
         }
     }
 
+    /// Whether the `N` rows of `N` samples of block `nth` are within the samples.
+    #[inline(always)]
+    fn fits<const N: usize>(&self, nth: usize) -> bool {
+        let end = (N - 1)
+            .checked_mul(self.stride)
+            .and_then(|it| it.checked_add(nth * N + N));
+        end.is_some_and(|end| end <= self.samples.len())
+    }
+
     #[inline(always)]
     fn put_square<const N: usize>(&mut self, nth: usize, rows: &[[u8; 8]; 8]) {
+        if !self.fits::<N>(nth) {
+            self.misfit = true;
+            return;
+        }
+        let first = self.samples.as_mut_ptr().wrapping_add(nth * N);
         for (y, row) in rows.iter().take(N).enumerate() {
-            let start = y * self.stride + nth * N;
-            let to = self
-                .samples
-                .get_mut(start..)
-                .and_then(<[u8]>::first_chunk_mut::<N>);
-            match (to, row.first_chunk::<N>()) {
-                (Some(to), Some(row)) => *to = *row,
-                _ => self.misfit = true,
-            }
+            let to = first.wrapping_add(y * self.stride);
+            // SAFETY: row `y` of the block, `N` bytes, is within the samples (`fits`), and `row`
+            // has 8 bytes, of which `N` (at most 8) are copied.
+            unsafe { core::ptr::copy_nonoverlapping(row.as_ptr(), to, N) };
+        }
+    }
+
+    /// Block `nth` of 8 by 8, every sample `value`.
+    #[inline(always)]
+    fn fill(&mut self, nth: usize, value: u8) {
+        if !self.fits::<8>(nth) {
+            self.misfit = true;
+            return;
+        }
+        let first = self.samples.as_mut_ptr().wrapping_add(nth * 8);
+        let row = u64::from_ne_bytes([value; 8]);
+        for y in 0..8 {
+            // SAFETY: row `y` of the block, 8 bytes, is within the samples (`fits`).
+            unsafe {
+                first
+                    .wrapping_add(y * self.stride)
+                    .cast::<u64>()
+                    .write_unaligned(row)
+            };
         }
     }
 }
@@ -80,27 +109,46 @@ enum Sparsity {
 }
 
 #[inline(always)]
+#[expect(clippy::indexing_slicing, reason = "16 groups of 4, constant indices")]
 fn sparsity(block: &Block) -> Sparsity {
-    let or = |range: core::ops::Range<usize>| {
-        let coefficients = block.0.get(range).unwrap_or(&[1]);
-        coefficients.iter().fold(0, |all, &it| all | it)
+    // the 64 coefficients as 16 words of 4: rows of 8 are two words each
+    let (groups, _) = block.0.as_chunks::<4>();
+    let word = |i: usize| -> u64 {
+        let [a, b, c, d] = groups[i];
+        u64::from(a.cast_unsigned())
+            | u64::from(b.cast_unsigned()) << 16
+            | u64::from(c.cast_unsigned()) << 32
+            | u64::from(d.cast_unsigned()) << 48
     };
-    // Rows 4 to 7, then columns 4 to 7 of rows 0 to 3.
-    if or(32..64) | or(4..8) | or(12..16) | or(20..24) | or(28..32) != 0 {
+    // rows 4 to 7, then columns 4 to 7 of rows 0 to 3
+    let outside = word(8)
+        | word(9)
+        | word(10)
+        | word(11)
+        | word(12)
+        | word(13)
+        | word(14)
+        | word(15)
+        | word(1)
+        | word(3)
+        | word(5)
+        | word(7);
+    if outside != 0 {
         return Sparsity::Full;
     }
-    match or(1..4) | or(8..12) | or(16..20) | or(24..28) {
+    // without the DC coefficient (the low 16 bits of word 0)
+    match (word(0) >> 16) | word(2) | word(4) | word(6) {
         0 => Sparsity::Flat,
         _ => Sparsity::Quarter,
     }
 }
 
-/// The samples of a block with only a DC coefficient: flat, at its rounded mean (as the scalar code).
+/// The sample of a block with only a DC coefficient: its rounded mean (as the scalar code).
 #[inline(always)]
-fn flat(block: &Block, quant: &Block) -> [[u8; 8]; 8] {
+fn flat_sample(block: &Block, quant: &Block) -> u8 {
     let dc = block.0[0].wrapping_mul(quant.0[0]);
     let mean = ((i32::from(dc) + 4) >> 3) + 128;
-    [[mean.clamp(0, 255) as u8; 8]; 8]
+    mean.clamp(0, 255) as u8
 }
 
 /// Up to `L` blocks waiting for a transform of their kind.
@@ -169,7 +217,7 @@ fn transform_all<S: Simd<L>, const L: usize>(
     for (nth, block) in blocks.iter().enumerate() {
         let done = match sparsity(block) {
             Sparsity::Flat if size == 8 => {
-                out.put(nth, &flat(block, quant));
+                out.fill(nth, flat_sample(block, quant));
                 true
             }
             Sparsity::Flat | Sparsity::Quarter => {

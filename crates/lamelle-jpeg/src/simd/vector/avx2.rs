@@ -79,6 +79,26 @@ impl Simd<2> for Avx2 {
         unsafe { _mm256_sub_epi32(a, b) }
     }
     #[inline(always)]
+    fn mulhrs16(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_mulhrs_epi16(a, b) }
+    }
+    #[inline(always)]
+    fn shuffle8(self, v: __m256i, table: [u8; 16]) -> __m256i {
+        // SAFETY: AVX2 (`Avx2::detect`); the table is loaded from its 16 bytes.
+        unsafe {
+            _mm256_shuffle_epi8(
+                v,
+                _mm256_broadcastsi128_si256(_mm_loadu_si128(table.as_ptr().cast())),
+            )
+        }
+    }
+    #[inline(always)]
+    fn maddubs(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_maddubs_epi16(a, b) }
+    }
+    #[inline(always)]
     fn madd(self, a: __m256i, b: __m256i) -> __m256i {
         // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
         unsafe { _mm256_madd_epi16(a, b) }
@@ -188,6 +208,67 @@ impl Simd<2> for Avx2 {
             // SAFETY: writes 16 bytes from `AT`, which is at most 16, of the 32 of `out`.
             unsafe { _mm_storeu_si128(to.cast(), part) }
         }
+    }
+    #[inline(always)]
+    fn store_pixels_into<const BYTES: usize>(
+        self,
+        r: __m256i,
+        g: __m256i,
+        b: __m256i,
+        out: &mut [u8],
+        at: [usize; 2],
+    ) -> bool {
+        if at.iter().any(|&start| {
+            start
+                .checked_add(8 * BYTES)
+                .is_none_or(|end| end > out.len())
+        }) {
+            return false;
+        }
+        let red_green = self.zip_low8(r, g);
+        let low_high = if BYTES == 3 {
+            let blue = self.zip_low8(b, b);
+            let (low, high) = (
+                self.zip_low16(red_green, blue),
+                self.zip_high16(red_green, blue),
+            );
+            // SAFETY: AVX2 (`Avx2::detect`). Drops every fourth byte of each 16, into the first 12,
+            // then puts the 24 bytes of a part in 16 + 8.
+            unsafe {
+                let drop_alpha = _mm256_setr_epi8(
+                    0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1, 0, 1, 2, 4, 5, 6, 8, 9,
+                    10, 12, 13, 14, -1, -1, -1, -1,
+                );
+                let (low, high) = (
+                    _mm256_shuffle_epi8(low, drop_alpha),
+                    _mm256_shuffle_epi8(high, drop_alpha),
+                );
+                [
+                    _mm256_or_si256(low, _mm256_slli_si256::<12>(high)),
+                    _mm256_srli_si256::<4>(high),
+                ]
+            }
+        } else {
+            let blue_alpha = self.zip_low8(b, self.splat_i16(-1));
+            [
+                self.zip_low16(red_green, blue_alpha),
+                self.zip_high16(red_green, blue_alpha),
+            ]
+        };
+        let [first, second] = low_high;
+        for ((first, second), &start) in parts(first).into_iter().zip(parts(second)).zip(&at) {
+            let to = out.as_mut_ptr().wrapping_add(start);
+            // SAFETY: `start + 8 * BYTES` is within `out` (checked above): 16 bytes from `start`.
+            unsafe { _mm_storeu_si128(to.cast(), first) };
+            if BYTES == 3 {
+                // SAFETY: as above: 8 bytes from `start + 16`, which ends at `start + 24`.
+                unsafe { _mm_storel_epi64(to.wrapping_add(16).cast(), second) };
+            } else {
+                // SAFETY: as above: 16 bytes from `start + 16`, which ends at `start + 32`.
+                unsafe { _mm_storeu_si128(to.wrapping_add(16).cast(), second) };
+            }
+        }
+        true
     }
     #[inline(always)]
     fn store_rgb(self, r: __m256i, g: __m256i, b: __m256i, out: [&mut [u8; 32]; 2]) {

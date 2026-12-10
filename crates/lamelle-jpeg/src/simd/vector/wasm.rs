@@ -47,6 +47,24 @@ impl Simd<1> for Wasm {
         i32x4_sub(a, b)
     }
     #[inline(always)]
+    fn mulhrs16(self, a: v128, b: v128) -> v128 {
+        i16x8_q15mulr_sat(a, b)
+    }
+    #[inline(always)]
+    fn shuffle8(self, v: v128, table: [u8; 16]) -> v128 {
+        // SAFETY: reads the 16 bytes of `table`.
+        i8x16_swizzle(v, unsafe { v128_load(table.as_ptr().cast()) })
+    }
+    #[inline(always)]
+    fn maddubs(self, a: v128, b: v128) -> v128 {
+        let low = i16x8_mul(u16x8_extend_low_u8x16(a), i16x8_extend_low_i8x16(b));
+        let high = i16x8_mul(u16x8_extend_high_u8x16(a), i16x8_extend_high_i8x16(b));
+        i16x8_narrow_i32x4(
+            i32x4_extadd_pairwise_i16x8(low),
+            i32x4_extadd_pairwise_i16x8(high),
+        )
+    }
+    #[inline(always)]
     fn madd(self, a: v128, b: v128) -> v128 {
         i32x4_dot_i16x8(a, b)
     }
@@ -125,6 +143,44 @@ impl Simd<1> for Wasm {
         let to = out.as_mut_ptr().wrapping_add(AT);
         // SAFETY: writes 16 bytes from `AT`, which is at most 16, of the 32 of `out`.
         unsafe { v128_store(to.cast(), v) }
+    }
+    #[inline(always)]
+    fn store_pixels_into<const BYTES: usize>(
+        self,
+        r: v128,
+        g: v128,
+        b: v128,
+        out: &mut [u8],
+        [start]: [usize; 1],
+    ) -> bool {
+        let Some(to) = out.get_mut(start..).and_then(|it| it.get_mut(..8 * BYTES)) else {
+            return false;
+        };
+        let red_green = self.zip_low8(r, g);
+        let to = to.as_mut_ptr();
+        if BYTES == 3 {
+            let first =
+                i8x16_shuffle::<0, 1, 16, 2, 3, 17, 4, 5, 18, 6, 7, 19, 8, 9, 20, 10>(red_green, b);
+            let second = i8x16_shuffle::<11, 21, 12, 13, 22, 14, 15, 23, 0, 0, 0, 0, 0, 0, 0, 0>(
+                red_green, b,
+            );
+            // SAFETY: writes bytes 0 to 16 of the 24 of `to`.
+            unsafe { v128_store(to.cast(), first) };
+            // SAFETY: writes bytes 16 to 24 of the 24 of `to`.
+            unsafe { v128_store64_lane::<0>(second, to.wrapping_add(16).cast()) };
+        } else {
+            let blue_alpha = self.zip_low8(b, i16x8_splat(-1));
+            // SAFETY: writes bytes 0 to 16 of the 32 of `to`.
+            unsafe { v128_store(to.cast(), self.zip_low16(red_green, blue_alpha)) };
+            // SAFETY: writes bytes 16 to 32 of the 32 of `to`.
+            unsafe {
+                v128_store(
+                    to.wrapping_add(16).cast(),
+                    self.zip_high16(red_green, blue_alpha),
+                )
+            };
+        }
+        true
     }
     #[inline(always)]
     fn store_rgb(self, r: v128, g: v128, b: v128, [out]: [&mut [u8; 32]; 1]) {

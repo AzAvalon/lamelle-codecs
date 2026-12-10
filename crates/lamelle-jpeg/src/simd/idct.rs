@@ -111,9 +111,6 @@ fn transpose<S: Simd<L>, const L: usize>(s: S, r: [S::V; 8]) -> [S::V; 8] {
     ]
 }
 
-/// One pass: from 8 input rows (16-bit, by frequency) to `2 * H` output rows, each the sum of
-/// the weighted inputs plus `bias`, shifted right by `SHIFT` and saturated to 16 bits. Rows from
-/// `2 * H` on are zero.
 // No closures below: a closure is a function of its own, which does not get the instruction set
 // of the `target_feature` function it is called from, so its intrinsics would stay calls.
 

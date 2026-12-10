@@ -1,13 +1,7 @@
 //! YCbCr to RGB, and the interleaving of three rows into pixels, 16 pixels per 128 bits.
 //!
-//! The constants of `ycc_rgb_convert()` do not fit 16 bits, so each product is split into a part
-//! that is a whole multiple of 2^16 and a remainder that `madd` computes exactly, with the
-//! rounding term as its second product:
-//! - red: `(91881 * cr + 32768) >> 16 = cr + ((26345 * cr + 16384 * 2) >> 16)`
-//! - green: `(-22554 * cb - 46802 * cr + 32768) >> 16 = -cr + ((-22554 * cb + 18734 * cr + 32768) >> 16)`
-//! - blue: `(116130 * cb + 32768) >> 16 = 2 * cb + ((-14942 * cb + 16384 * 2) >> 16)`
-//!
-//! where `cb` and `cr` are less 128. The result is the same as the scalar code's, for every input.
+//! The arithmetic is Bun's (16 bits, see [`convert8`]); the result is the scalar code's for every
+//! input.
 
 use super::vector::Simd;
 
@@ -21,29 +15,30 @@ fn widen<S: Simd<L>, const L: usize, const HIGH: bool>(s: S, bytes: S::V) -> S::
     }
 }
 
-/// `(madd(a, b) + bias) >> 16` of the low and the high four pairs, as 8 16-bit lanes.
+/// Red, green and blue of 8 pixels per part, as 16-bit lanes, in Bun's 16-bit arithmetic, which
+/// gives the bytes of `ycc_rgb_convert()` for every input (checked exhaustively):
+/// - red `y + cr + mulhrs(cr, 13174)`, blue `y + cb + mulhrs(cb, 25298)` (`(c * w + 2^14) >> 15`);
+/// - green `y + ((-11277 * cb - 23401 * cr + 2^14) >> 15)`, jdcolor.c's constants halved.
 #[inline(always)]
-fn weigh<S: Simd<L>, const L: usize>(s: S, a: S::V, b: S::V, weights: S::V, bias: S::V) -> S::V {
-    let low = s.shr32::<16>(s.add32(s.madd(s.zip_low16(a, b), weights), bias));
-    let high = s.shr32::<16>(s.add32(s.madd(s.zip_high16(a, b), weights), bias));
-    s.pack32(low, high)
-}
-
-/// Red, green and blue of 8 pixels per part, as 16-bit lanes.
-#[inline(always)]
-fn convert8<S: Simd<L>, const L: usize>(s: S, y: S::V, cb: S::V, cr: S::V) -> [S::V; 3] {
+pub(crate) fn convert8<S: Simd<L>, const L: usize>(s: S, y: S::V, cb: S::V, cr: S::V) -> [S::V; 3] {
     let center = s.splat_i16(128);
     let (cb, cr) = (s.sub16(cb, center), s.sub16(cr, center));
-    let two = s.splat_i16(2);
-    let zero = s.zero();
-    let red = weigh(s, cr, two, s.pair(26345, 16384), zero);
-    let green = weigh(s, cb, cr, s.pair(-22554, 18734), s.splat_i32(32768));
-    let blue = weigh(s, cb, two, s.pair(-14942, 16384), zero);
+    let green = weigh15(s, cb, cr);
     [
-        s.add16(y, s.add16(cr, red)),
-        s.sub16(s.add16(y, green), cr),
-        s.add16(y, s.add16(s.add16(cb, cb), blue)),
+        s.add16(y, s.add16(cr, s.mulhrs16(cr, s.splat_i16(13174)))),
+        s.add16(y, green),
+        s.add16(y, s.add16(cb, s.mulhrs16(cb, s.splat_i16(25298)))),
     ]
+}
+
+/// `(-11277 * cb - 23401 * cr + 2^14) >> 15`, 8 lanes per part.
+#[inline(always)]
+fn weigh15<S: Simd<L>, const L: usize>(s: S, cb: S::V, cr: S::V) -> S::V {
+    let weights = s.pair(-11277, -23401);
+    let round = s.splat_i32(1 << 14);
+    let low = s.shr32::<15>(s.add32(s.madd(s.zip_low16(cb, cr), weights), round));
+    let high = s.shr32::<15>(s.add32(s.madd(s.zip_high16(cb, cr), weights), round));
+    s.pack32(low, high)
 }
 
 /// 16 pixels per part: red, green and blue bytes (saturated), each as one vector.
@@ -77,32 +72,13 @@ pub(crate) fn store16<S: Simd<L>, const L: usize, const BYTES: usize>(
     out: &mut [u8],
     at: [usize; L],
 ) -> bool {
-    let mut halves = [[[0; 32]; L]; 2];
-    let [low, high] = &mut halves;
+    let mut second = at;
+    for start in &mut second {
+        *start += 8 * BYTES;
+    }
     let (r_high, g_high, b_high) = (s.zip_high64(r, r), s.zip_high64(g, g), s.zip_high64(b, b));
-    if BYTES == 3 {
-        s.store_rgb(r, g, b, low.each_mut());
-        s.store_rgb(r_high, g_high, b_high, high.each_mut());
-    } else {
-        s.store_rgba(r, g, b, low.each_mut());
-        s.store_rgba(r_high, g_high, b_high, high.each_mut());
-    }
-    for (part, &start) in at.iter().enumerate() {
-        for (half, pixels) in halves.iter().enumerate() {
-            let from = pixels
-                .get(part)
-                .and_then(|it| it.first_chunk::<{ 8 * 4 }>());
-            let start = start + half * 8 * BYTES;
-            let Some(to) = out.get_mut(start..start + 8 * BYTES) else {
-                return false;
-            };
-            let Some(from) = from.and_then(|it| it.get(..8 * BYTES)) else {
-                return false;
-            };
-            to.copy_from_slice(from);
-        }
-    }
-    true
+    s.store_pixels_into::<BYTES>(r, g, b, out, at)
+        && s.store_pixels_into::<BYTES>(r_high, g_high, b_high, out, second)
 }
 
 /// 16 bytes per part from `row`, from `at[part]`.

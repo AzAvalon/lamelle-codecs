@@ -20,6 +20,48 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn mul16(self, a: Self::V, b: Self::V) -> Self::V;
     fn add32(self, a: Self::V, b: Self::V) -> Self::V;
     fn sub32(self, a: Self::V, b: Self::V) -> Self::V;
+    /// The bytes of each part of `v` picked by `table` (`pshufb`); an index with its top bit set
+    /// gives 0. The default goes through memory (SSE2 has no byte shuffle).
+    fn shuffle8(self, v: Self::V, table: [u8; 16]) -> Self::V {
+        let mut bytes = [[0u8; 16]; L];
+        self.store8(v, bytes.each_mut());
+        for part in &mut bytes {
+            let from = *part;
+            for (to, &index) in part.iter_mut().zip(&table) {
+                *to = if index & 0x80 == 0 {
+                    from.get(usize::from(index & 15)).copied().unwrap_or(0)
+                } else {
+                    0
+                };
+            }
+        }
+        self.load8(bytes.each_ref())
+    }
+    /// 16-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]`, `a` unsigned bytes, `b` signed
+    /// (`pmaddubsw`); the callers' sums never saturate.
+    fn maddubs(self, a: Self::V, b: Self::V) -> Self::V {
+        let zero = self.zero();
+        let (a_low, a_high) = (self.zip_low8(a, zero), self.zip_high8(a, zero));
+        // signed bytes to 16 bits: the byte in the high half, shifted down
+        let (b_low, b_high) = (
+            self.shr16::<8>(self.zip_low8(zero, b)),
+            self.shr16::<8>(self.zip_high8(zero, b)),
+        );
+        let one = self.splat_i16(1);
+        let low = self.madd(self.mul16(a_low, b_low), one);
+        let high = self.madd(self.mul16(a_high, b_high), one);
+        self.pack32(low, high)
+    }
+    /// `(a * b + (1 << 14)) >> 15` of the 16-bit lanes (`pmulhrsw`), saturated.
+    fn mulhrs16(self, a: Self::V, b: Self::V) -> Self::V {
+        let round = self.splat_i32(1 << 14);
+        let zero = self.zero();
+        let low = self.madd(self.zip_low16(a, zero), self.zip_low16(b, zero));
+        let high = self.madd(self.zip_high16(a, zero), self.zip_high16(b, zero));
+        let low = self.shr32::<15>(self.add32(low, round));
+        let high = self.shr32::<15>(self.add32(high, round));
+        self.pack32(low, high)
+    }
     /// 32-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]` of the 16-bit lanes, wrapping.
     fn madd(self, a: Self::V, b: Self::V) -> Self::V;
     /// Arithmetic shift right of the 16-bit lanes.
@@ -49,6 +91,41 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn store8(self, v: Self::V, out: [&mut [u8; 16]; L]);
     /// 16 bytes at `AT` (0 or 16) of each 32.
     fn store16_in32<const AT: usize>(self, v: Self::V, out: [&mut [u8; 32]; L]);
+    /// 8 pixels per part, from the 8 low bytes of `r`, `g` and `b`, to `out` at `at[part]`:
+    /// exactly 24 (RGB) or 32 (RGBA, alpha 255) bytes each. False, and nothing written, if one
+    /// does not fit.
+    fn store_pixels_into<const BYTES: usize>(
+        self,
+        r: Self::V,
+        g: Self::V,
+        b: Self::V,
+        out: &mut [u8],
+        at: [usize; L],
+    ) -> bool {
+        if at.iter().any(|&start| {
+            start
+                .checked_add(8 * BYTES)
+                .is_none_or(|end| end > out.len())
+        }) {
+            return false;
+        }
+        let mut pixels = [[0; 32]; L];
+        if BYTES == 3 {
+            self.store_rgb(r, g, b, pixels.each_mut());
+        } else {
+            self.store_rgba(r, g, b, pixels.each_mut());
+        }
+        for (&start, pixels) in at.iter().zip(&pixels) {
+            let (Some(to), Some(from)) = (
+                out.get_mut(start..start + 8 * BYTES),
+                pixels.get(..8 * BYTES),
+            ) else {
+                return false;
+            };
+            to.copy_from_slice(from);
+        }
+        true
+    }
     /// 8 pixels per part, from the 8 low bytes of each of `r`, `g` and `b`: 24 bytes. Bytes 24
     /// to 31 may be overwritten.
     fn store_rgb(self, r: Self::V, g: Self::V, b: Self::V, out: [&mut [u8; 32]; L]) {

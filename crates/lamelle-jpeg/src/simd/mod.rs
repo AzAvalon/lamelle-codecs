@@ -16,6 +16,7 @@
 
 mod color;
 mod dispatch;
+mod fused;
 mod idct;
 mod idct_dispatch;
 mod isa;
@@ -24,7 +25,10 @@ mod upsample;
 mod vector;
 
 pub(crate) use idct_dispatch::{Out, inverse_transform};
-pub(crate) use rows::{rgb_row, rgba_row, upsample_h2v1, upsample_h2v2, ycc_rgb_row, ycc_rgba_row};
+pub(crate) use rows::{
+    rgb_row, rgba_row, upsample_h2v1, upsample_h2v2, ycc_h2v1_rgb_row, ycc_h2v1_rgba_row,
+    ycc_h2v2_rgb_row, ycc_h2v2_rgba_row, ycc_rgb_row, ycc_rgba_row,
+};
 
 #[cfg(test)]
 mod tests;

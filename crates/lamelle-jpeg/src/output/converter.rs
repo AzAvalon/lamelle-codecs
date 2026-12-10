@@ -4,6 +4,8 @@
 use super::plane::{JPEG_PIXEL_GROUP, JPEG_ROW_SLACK, LEFT_MARGIN, Plane, Upsampling};
 use crate::color::rows;
 use crate::options::PixelFormat;
+#[cfg(feature = "simd")]
+use crate::simd;
 use crate::slices::fill_up;
 use crate::syntax::frame::{ColorSpace, Component, Frame};
 use crate::{Error, Result};
@@ -174,6 +176,10 @@ impl<'o> Output<'o> {
                 format,
             ),
             (ColorSpace::Ycc, [luma, cb, cr]) => {
+                #[cfg(feature = "simd")]
+                if fused(row(luma, y, width)?, cb, cr, y, out, format) {
+                    return Ok(());
+                }
                 rows::ycc(
                     row(luma, y, width)?,
                     row(cb, y, width)?,
@@ -206,4 +212,29 @@ impl<'o> Output<'o> {
         }
         Ok(())
     }
+}
+
+/// Upsampled chroma and colour conversion in one pass (vector kernels): true if the whole row is
+/// done. Gray takes the luma alone; other upsamplings take the planes' rows.
+#[cfg(feature = "simd")]
+fn fused(
+    luma: &[u8],
+    cb: &Plane,
+    cr: &Plane,
+    y: usize,
+    out: &mut [u8],
+    format: PixelFormat,
+) -> bool {
+    let (Some((cb, two_rows)), Some((cr, two_rows_too))) = (cb.chroma_rows(y), cr.chroma_rows(y))
+    else {
+        return false;
+    };
+    let kernel = match (format, two_rows, two_rows_too) {
+        (PixelFormat::Rgb, true, true) => simd::ycc_h2v2_rgb_row,
+        (PixelFormat::Rgba, true, true) => simd::ycc_h2v2_rgba_row,
+        (PixelFormat::Rgb, false, false) => simd::ycc_h2v1_rgb_row,
+        (PixelFormat::Rgba, false, false) => simd::ycc_h2v1_rgba_row,
+        _ => return false,
+    };
+    kernel(luma, cb, cr, out) == luma.len()
 }

@@ -79,6 +79,29 @@ impl Simd<1> for Neon {
         unsafe { from_s32(vsubq_s32(s32(a), s32(b))) }
     }
     #[inline(always)]
+    fn mulhrs16(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vqrdmulhq_s16(a, b) }
+    }
+    #[inline(always)]
+    fn shuffle8(self, v: int16x8_t, table: [u8; 16]) -> int16x8_t {
+        // SAFETY: reads the 16 bytes of `table`; NEON is part of every arm64 target.
+        unsafe { from_u8(vqtbl1q_u8(u8s(v), vld1q_u8(table.as_ptr()))) }
+    }
+    #[inline(always)]
+    fn maddubs(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe {
+            let (a, b) = (u8s(a), vreinterpretq_s8_s16(b));
+            let low = vmulq_s16(
+                vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(a))),
+                vmovl_s8(vget_low_s8(b)),
+            );
+            let high = vmulq_s16(vreinterpretq_s16_u16(vmovl_high_u8(a)), vmovl_high_s8(b));
+            vpaddq_s16(low, high)
+        }
+    }
+    #[inline(always)]
     fn madd(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
         // SAFETY: NEON is part of every arm64 target.
         unsafe {
@@ -182,6 +205,37 @@ impl Simd<1> for Neon {
         let to = out.as_mut_ptr().wrapping_add(AT);
         // SAFETY: writes 16 bytes from `AT`, which is at most 16, of the 32 of `out`.
         unsafe { vst1q_u8(to, u8s(v)) }
+    }
+    #[inline(always)]
+    fn store_pixels_into<const BYTES: usize>(
+        self,
+        r: int16x8_t,
+        g: int16x8_t,
+        b: int16x8_t,
+        out: &mut [u8],
+        [start]: [usize; 1],
+    ) -> bool {
+        let Some(to) = out.get_mut(start..).and_then(|it| it.get_mut(..8 * BYTES)) else {
+            return false;
+        };
+        // SAFETY: NEON is part of every arm64 target.
+        let [r, g, b] = unsafe {
+            [
+                vget_low_u8(u8s(r)),
+                vget_low_u8(u8s(g)),
+                vget_low_u8(u8s(b)),
+            ]
+        };
+        if BYTES == 3 {
+            // SAFETY: writes the 24 bytes of `to`.
+            unsafe { vst3_u8(to.as_mut_ptr(), uint8x8x3_t(r, g, b)) };
+        } else {
+            // SAFETY: NEON is part of every arm64 target.
+            let alpha = unsafe { vdup_n_u8(255) };
+            // SAFETY: writes the 32 bytes of `to`.
+            unsafe { vst4_u8(to.as_mut_ptr(), uint8x8x4_t(r, g, b, alpha)) };
+        }
+        true
     }
     #[inline(always)]
     fn store_rgb(self, r: int16x8_t, g: int16x8_t, b: int16x8_t, [out]: [&mut [u8; 32]; 1]) {

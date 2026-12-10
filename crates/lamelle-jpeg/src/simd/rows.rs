@@ -3,6 +3,7 @@
 
 use super::color::{load16, store16, ycc16};
 use super::dispatch::dispatch;
+use super::fused::ycc_upsampled;
 use super::upsample;
 use super::vector::Simd;
 
@@ -137,4 +138,65 @@ dispatch! {
 dispatch! {
     /// Fancy upsampling by 2 across and down, from the nearer and the farther row.
     pub(crate) fn upsample_h2v2(near: &[u8], far: &[u8], width: usize, out: &mut [u8]) -> usize = h2v2 or 0
+}
+
+#[inline(always)]
+fn h2v2_rgb<S: Simd<L>, const L: usize>(
+    s: S,
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+) -> usize {
+    ycc_upsampled::<S, L, 3, true>(s, y, cb, cr, out)
+}
+
+#[inline(always)]
+fn h2v2_rgba<S: Simd<L>, const L: usize>(
+    s: S,
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+) -> usize {
+    ycc_upsampled::<S, L, 4, true>(s, y, cb, cr, out)
+}
+
+#[inline(always)]
+fn h2v1_rgb<S: Simd<L>, const L: usize>(
+    s: S,
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+) -> usize {
+    ycc_upsampled::<S, L, 3, false>(s, y, cb, cr, out)
+}
+
+#[inline(always)]
+fn h2v1_rgba<S: Simd<L>, const L: usize>(
+    s: S,
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+) -> usize {
+    ycc_upsampled::<S, L, 4, false>(s, y, cb, cr, out)
+}
+
+dispatch! {
+    /// YCbCr to RGB with chroma upsampled 2 by 2 on the way.
+    pub(crate) fn ycc_h2v2_rgb_row(y: &[u8], cb: [&[u8]; 2], cr: [&[u8]; 2], out: &mut [u8]) -> usize = h2v2_rgb or 0
+}
+dispatch! {
+    /// YCbCr to RGBA with chroma upsampled 2 by 2 on the way.
+    pub(crate) fn ycc_h2v2_rgba_row(y: &[u8], cb: [&[u8]; 2], cr: [&[u8]; 2], out: &mut [u8]) -> usize = h2v2_rgba or 0
+}
+dispatch! {
+    /// YCbCr to RGB with chroma upsampled 2 by 1 on the way.
+    pub(crate) fn ycc_h2v1_rgb_row(y: &[u8], cb: [&[u8]; 2], cr: [&[u8]; 2], out: &mut [u8]) -> usize = h2v1_rgb or 0
+}
+dispatch! {
+    /// YCbCr to RGBA with chroma upsampled 2 by 1 on the way.
+    pub(crate) fn ycc_h2v1_rgba_row(y: &[u8], cb: [&[u8]; 2], cr: [&[u8]; 2], out: &mut [u8]) -> usize = h2v1_rgba or 0
 }

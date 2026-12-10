@@ -139,9 +139,65 @@ fn check_upsampling<S: Simd<L>, const L: usize>(s: S) {
     }
 }
 
+/// Fused upsampling and colour conversion, against libjpeg's formulas then the scalar colour code.
+#[inline(always)]
+fn check_fused<S: Simd<L>, const L: usize>(s: S) {
+    let mut random = Random(0xFACE);
+    for width in [32, 64, 96, 128] {
+        let mut row = |len: usize| (0..len).map(|_| random.next() as u8).collect::<Vec<u8>>();
+        let y = row(width);
+        // chroma rows start one sample early, with room after
+        let (cb, cr) = (
+            [row(width / 2 + 40), row(width / 2 + 40)],
+            [row(width / 2 + 40), row(width / 2 + 40)],
+        );
+        for two_rows in [true, false] {
+            let upsampled = |[near, far]: &[Vec<u8>; 2], x: usize| -> u8 {
+                let (i, odd) = (x / 2 + 1, x % 2 == 1);
+                let side = if odd { i + 1 } else { i - 1 };
+                if two_rows {
+                    let sum = |j: usize| 3 * u16::from(near[j]) + u16::from(far[j]);
+                    ((3 * sum(i) + sum(side) + if odd { 7 } else { 8 }) >> 4) as u8
+                } else {
+                    ((3 * u16::from(near[i]) + u16::from(near[side]) + if odd { 2 } else { 1 })
+                        >> 2) as u8
+                }
+            };
+            let expected: Vec<[u8; 3]> = (0..width)
+                .map(|x| ycc_to_rgb(y[x], upsampled(&cb, x), upsampled(&cr, x)))
+                .collect();
+            let mut rgb = vec![0; 3 * width];
+            let done = if two_rows {
+                super::fused::ycc_upsampled::<S, L, 3, true>(
+                    s,
+                    &y,
+                    [&cb[0][..], &cb[usize::from(two_rows)][..]],
+                    [&cr[0][..], &cr[usize::from(two_rows)][..]],
+                    &mut rgb,
+                )
+            } else {
+                super::fused::ycc_upsampled::<S, L, 3, false>(
+                    s,
+                    &y,
+                    [&cb[0][..], &cb[usize::from(two_rows)][..]],
+                    [&cr[0][..], &cr[usize::from(two_rows)][..]],
+                    &mut rgb,
+                )
+            };
+            assert_eq!(done, width / (16 * L) * 16 * L, "width {width}");
+            assert_eq!(
+                rgb[..3 * done],
+                expected[..done].as_flattened()[..],
+                "width {width}, two rows {two_rows}"
+            );
+        }
+    }
+}
+
 #[inline(always)]
 fn check<S: Simd<L>, const L: usize>(s: S) {
     check_colour(s);
+    check_fused(s);
     check_upsampling(s);
     for quant in &quants() {
         for chunk in blocks().as_chunks::<L>().0 {
