@@ -206,14 +206,27 @@ impl HuffmanTable {
             return is_valid;
         }
         let _ = lead;
+        let Some(out) = out.get_mut(position..position + len) else {
+            return false;
+        };
+        let mut regions = out.chunks_mut(share.max(1));
+        let mut outs: [&mut [u8]; N] = core::array::from_fn(|_| regions.next().unwrap_or_default());
+        let starts = starts.map(|it| it as isize);
+        let mut ats = ends.map(|it| it as isize);
+        let mut written = [0; N];
+        if self.pair_log != 0 {
+            self.decode_pairs::<N>(src, &starts, &mut ats, &mut outs, &mut written);
+        }
+        if self.log <= QUICK_LOG {
+            self.decode_bulk::<N, 5>(src, &starts, &mut ats, &mut outs, &mut written);
+        } else {
+            self.decode_bulk::<N, 4>(src, &starts, &mut ats, &mut outs, &mut written);
+        }
         let shift = 64 - self.log;
         for stream in 0..N {
-            let start = position + stream * share;
-            let Some(out) = out.get_mut(start..start + share.min(len - stream * share)) else {
-                return false;
-            };
-            let (end, mut at) = (*starts.at(stream) as isize, *ends.at(stream) as isize);
-            for byte in out {
+            let (end, mut at) = (*starts.at(stream), *ats.at(stream));
+            let out = outs.at_mut(stream);
+            for byte in out.get_mut(*written.at(stream)..).unwrap_or_default() {
                 // The bits below `at`, the highest at the top.
                 let top = (at + 7) >> 3;
                 let bits = load(src, top - 8) << (-at).rem_euclid(8);
@@ -226,5 +239,134 @@ impl HuffmanTable {
             }
         }
         true
+    }
+
+    /// The same with the table of pairs: up to two symbols a lookup, five lookups a load.
+    #[inline(always)]
+    fn decode_pairs<const N: usize>(
+        &self,
+        src: &[u8],
+        starts: &[isize; N],
+        ats: &mut [isize; N],
+        outs: &mut [&mut [u8]; N],
+        written: &mut [usize; N],
+    ) {
+        /// Lookups a load: their codes take at most `pair_log` bits each, 55 in all.
+        const LOOKUPS: usize = 5;
+        let shift = 64 - self.pair_log;
+        let most = (LOOKUPS as u32 * self.pair_log) as isize;
+        let filler = u32::from(*self.fillers.at(0));
+        loop {
+            let rounds = (0..N)
+                .map(|stream| {
+                    let bits = *ats.at(stream) - *starts.at(stream) - 64;
+                    let by_bits = if bits < 0 { 0 } else { bits / most + 1 };
+                    let left = outs.at(stream).len() - *written.at(stream);
+                    (by_bits as usize).min(left / (2 * LOOKUPS))
+                })
+                .min()
+                .unwrap_or(0);
+            if rounds == 0 {
+                return;
+            }
+            for _ in 0..rounds {
+                let mut bits = [0u64; N];
+                for stream in 0..N {
+                    let at = *ats.at(stream);
+                    let top = ((at - 1) >> 3) as usize;
+                    let word = src
+                        .get(top.wrapping_sub(7)..top + 1)
+                        .and_then(<[u8]>::first_chunk);
+                    let word = u64::from_le_bytes(word.copied().unwrap_or_default());
+                    *bits.at_mut(stream) = word << (7 - ((at - 1) & 7));
+                }
+                let mut symbols = [[0u8; 2 * LOOKUPS + 2]; N];
+                let mut counts = [0usize; N];
+                for _ in 0..LOOKUPS {
+                    for stream in 0..N {
+                        let code = *bits.at(stream);
+                        let row = *self.pairs.at((code >> shift) as usize);
+                        let (length, count) = (row % 64, *counts.at(stream));
+                        let out = symbols.at_mut(stream);
+                        *out.at_mut(count) = (row >> 16) as u8;
+                        *out.at_mut(count + 1) = (row >> 24) as u8;
+                        *counts.at_mut(stream) = count + 1 + usize::from(row >> 24 != filler);
+                        *bits.at_mut(stream) = code << length;
+                        *ats.at_mut(stream) -= length as isize;
+                    }
+                }
+                for stream in 0..N {
+                    let (at, count) = (*written.at(stream), *counts.at(stream));
+                    if let Some(to) = outs.at_mut(stream).get_mut(at..at + 2 * LOOKUPS)
+                        && let Some(from) = symbols.at(stream).first_chunk::<{ 2 * LOOKUPS }>()
+                    {
+                        to.copy_from_slice(from);
+                    }
+                    *written.at_mut(stream) = at + count;
+                }
+            }
+        }
+    }
+
+    /// The bulk of the streams, `ROUND` symbols of each stream from one load, the streams
+    /// interleaved, as long as every stream has 64 bits and `ROUND` symbols left. `ROUND` codes
+    /// fit in the 57 bits a load has at least. Moves `ats` and `written` on; what is left is for
+    /// the symbol-by-symbol loop, which ends where this would have.
+    #[inline(always)]
+    fn decode_bulk<const N: usize, const ROUND: usize>(
+        &self,
+        src: &[u8],
+        starts: &[isize; N],
+        ats: &mut [isize; N],
+        outs: &mut [&mut [u8]; N],
+        written: &mut [usize; N],
+    ) {
+        let shift = 64 - self.log;
+        let most = ROUND as isize * self.log as isize;
+        loop {
+            // So many rounds stay within every stream's bits and output.
+            let rounds = (0..N)
+                .map(|stream| {
+                    let bits = *ats.at(stream) - *starts.at(stream) - 64;
+                    let by_bits = if bits < 0 { 0 } else { bits / most + 1 };
+                    let left = outs.at(stream).len() - *written.at(stream);
+                    (by_bits as usize).min(left / ROUND)
+                })
+                .min()
+                .unwrap_or(0);
+            if rounds == 0 {
+                return;
+            }
+            for _ in 0..rounds {
+                let mut bits = [0u64; N];
+                for stream in 0..N {
+                    let at = *ats.at(stream);
+                    // The 8 bytes that end with the one of bit `at - 1`, that bit at the top.
+                    let top = ((at - 1) >> 3) as usize;
+                    let word = src
+                        .get(top.wrapping_sub(7)..top + 1)
+                        .and_then(<[u8]>::first_chunk);
+                    let word = u64::from_le_bytes(word.copied().unwrap_or_default());
+                    *bits.at_mut(stream) = word << (7 - ((at - 1) & 7));
+                }
+                let mut symbols = [[0u8; ROUND]; N];
+                for symbol in 0..ROUND {
+                    for stream in 0..N {
+                        let code = *bits.at(stream);
+                        let [length, byte] = self.rows.at((code >> shift) as usize);
+                        *symbols.at_mut(stream).at_mut(symbol) = *byte;
+                        *bits.at_mut(stream) = code << (u32::from(*length) % 64);
+                        *ats.at_mut(stream) -= isize::from(*length);
+                    }
+                }
+                for stream in 0..N {
+                    let at = *written.at(stream);
+                    if let Some(to) = outs.at_mut(stream).get_mut(at..at + ROUND) {
+                        to.copy_from_slice(symbols.at(stream));
+                    }
+                    *written.at_mut(stream) = at + ROUND;
+                }
+            }
+        }
     }
 }

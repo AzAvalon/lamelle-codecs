@@ -129,7 +129,6 @@ impl<'o, 'a> Destination<'o, 'a> {
     }
 
     /// Where it has to end there.
-    #[cfg(all(feature = "simd", any(target_arch = "x86_64", target_arch = "aarch64")))]
     #[inline]
     pub(crate) fn end(&self) -> usize {
         self.history_len + self.limit

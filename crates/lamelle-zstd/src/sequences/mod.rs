@@ -2,13 +2,14 @@
 
 mod descriptions;
 
+use crate::array::At;
 use crate::bits::bits_below_mark;
 use crate::destination::{Destination, OVERSHOOT};
 use crate::error::{Error, Result};
 use crate::format::CodeKind;
 use crate::literals::LITERALS_PADDING;
-use crate::reader::{Reader, Sequence};
-use crate::tables::Tables;
+use crate::reader::{Reader, Sequence, decode};
+use crate::tables::{LITERAL_LENGTH, MATCH_LENGTH, OFFSET, ROWS_MAX, Tables};
 
 pub(crate) use descriptions::{predefined_tables, read_rle_table, read_table};
 
@@ -72,12 +73,209 @@ fn run_one_by_one(
     destination: &mut Destination<'_, '_>,
 ) -> Result<(usize, usize)> {
     let mut positions = (0, destination.position());
-    while reader.bits_left() >= 0
-        && let Some(sequence) = reader.next()
-    {
+    while let Some(sequence) = run_quickly(reader, literals, destination, &mut positions) {
         positions = run_one(&sequence, positions, literals, destination)?;
     }
     Ok(positions)
+}
+
+/// What a quick copy may write behind its end.
+const WIDE: usize = 16;
+const _: () = assert!(2 * WIDE <= LITERALS_PADDING);
+
+/// By offset below 16: where each of the first 8 bytes of a match is among the first 8 behind it.
+#[expect(clippy::indexing_slicing, reason = "evaluated by the compiler")]
+static NEAR: [[u8; 8]; 16] = {
+    let (mut all, mut offset) = ([[0; 8]; 16], 1);
+    while offset < 16 {
+        let mut at = 0;
+        while at < 8 {
+            all[offset][at] = (at % offset) as u8;
+            at += 1;
+        }
+        offset += 1;
+    }
+    all
+};
+
+/// By offset below 16: its smallest multiple that is at least 8.
+#[expect(clippy::indexing_slicing, reason = "evaluated by the compiler")]
+static BACK: [u8; 16] = {
+    let (mut all, mut offset) = ([8; 16], 1);
+    while offset < 16 {
+        all[offset] = (offset * 8usize.div_ceil(offset)) as u8;
+        offset += 1;
+    }
+    all
+};
+
+/// `N` bytes of `src` from `from` on to `to` on the tape.
+#[inline(always)]
+fn copy<const N: usize>(tape: &mut [u8], to: usize, src: &[u8], from: usize) {
+    if let (Some(piece), Some(target)) = (
+        src.get(from..).and_then(<[u8]>::first_chunk::<N>),
+        tape.get_mut(to..).and_then(<[u8]>::first_chunk_mut::<N>),
+    ) {
+        *target = *piece;
+    }
+}
+
+/// The same within the tape, `from` at least `N` before `to`.
+#[inline(always)]
+fn copy_within<const N: usize>(tape: &mut [u8], from: usize, to: usize) {
+    if let Some((before, after)) = tape.split_at_mut_checked(to)
+        && let Some(piece) = before.get(from..).and_then(<[u8]>::first_chunk::<N>)
+        && let Some(target) = after.first_chunk_mut::<N>()
+    {
+        *target = *piece;
+    }
+}
+
+/// A sequence that the quick copies can write: where its literals are, where it goes.
+#[derive(Clone, Copy, Default)]
+struct Planned {
+    literal_start: usize,
+    start: usize,
+    literal_len: usize,
+    match_len: usize,
+    offset: usize,
+}
+
+/// Writes `planned`, whose copies fit on the tape and in `padded`.
+#[inline(always)]
+fn write_planned(tape: &mut [u8], padded: &[u8], planned: Planned) {
+    let Planned {
+        literal_start,
+        start,
+        literal_len,
+        match_len,
+        offset,
+    } = planned;
+    let ahead = start + literal_len;
+    let from = ahead - offset;
+    // Most: short, and far enough that the match comes from before the sequence. On arrays,
+    // with few bounds to check.
+    if literal_len <= WIDE
+        && match_len <= WIDE
+        && offset >= 2 * WIDE
+        && let Some((before, after)) = tape.split_at_mut_checked(start)
+        && let Some(window) = after.first_chunk_mut::<{ 2 * WIDE }>()
+        && let Some(piece) = padded
+            .get(literal_start..)
+            .and_then(<[u8]>::first_chunk::<WIDE>)
+        && let Some(source) = before.get(from..).and_then(<[u8]>::first_chunk::<WIDE>)
+    {
+        if let Some(target) = window.first_chunk_mut::<WIDE>() {
+            *target = *piece;
+        }
+        // `literal_len` is at most `WIDE`: always there.
+        if let Some(target) = window.get_mut(literal_len..literal_len + WIDE) {
+            target.copy_from_slice(source);
+        }
+        return;
+    }
+    // The first piece whatever the length: most are not longer.
+    copy::<WIDE>(tape, start, padded, literal_start);
+    let mut at = WIDE;
+    while at < literal_len {
+        copy::<{ 2 * WIDE }>(tape, start + at, padded, literal_start + at);
+        at += 2 * WIDE;
+    }
+    if offset >= WIDE {
+        copy_within::<WIDE>(tape, from, ahead);
+        let mut at = WIDE;
+        if offset >= 2 * WIDE {
+            while at < match_len {
+                copy_within::<{ 2 * WIDE }>(tape, from + at, ahead + at);
+                at += 2 * WIDE;
+            }
+        } else {
+            while at < match_len {
+                copy_within::<WIDE>(tape, from + at, ahead + at);
+                at += WIDE;
+            }
+        }
+    } else {
+        // The first 8 repeat the first `offset`, then pieces of 8 from a multiple of the
+        // offset back, which is at least 8.
+        let first = tape.get(from..).and_then(<[u8]>::first_chunk::<8>);
+        let first = first.copied().unwrap_or_default();
+        let indices = NEAR.at(offset);
+        let pattern: [u8; 8] = core::array::from_fn(|at| *first.at(usize::from(*indices.at(at))));
+        if let Some(target) = tape.get_mut(ahead..).and_then(<[u8]>::first_chunk_mut::<8>) {
+            *target = pattern;
+        }
+        let back = usize::from(*BACK.at(offset));
+        let mut at = 8;
+        while at < match_len {
+            copy_within::<8>(tape, ahead + at - back, ahead + at);
+            at += 8;
+        }
+    }
+}
+
+/// Runs sequences as [`run_one`] would, with copies of 16 and 32 bytes (8 for near matches),
+/// while they are valid and leave room for that behind them on the tape and in the literals.
+/// Returns the first that does not, which `run_one` runs; `None` once the source is used up.
+#[inline(always)]
+fn run_quickly(
+    reader: &mut Reader<'_>,
+    [padded, literals]: [&[u8]; 2],
+    destination: &mut Destination<'_, '_>,
+    positions: &mut (usize, usize),
+) -> Option<Sequence> {
+    debug_assert!(padded.len() <= literals.len() + LITERALS_PADDING);
+    let end_max = destination.end();
+    let tape = destination.tape();
+    let room_end = tape.len().saturating_sub(2 * WIDE).min(end_max);
+    let [literal_lengths, offsets, match_lengths] = reader.tables;
+    let (Some(literal_lengths), Some(offsets), Some(match_lengths)) = (
+        literal_lengths.rows_of::<ROWS_MAX>(LITERAL_LENGTH),
+        offsets.rows_of::<{ ROWS_MAX / 2 }>(OFFSET),
+        match_lengths.rows_of::<ROWS_MAX>(MATCH_LENGTH),
+    ) else {
+        return if reader.bits_left() >= 0 {
+            reader.next()
+        } else {
+            None
+        };
+    };
+    let src = reader.src;
+    let (mut end, mut states, mut left) = (reader.bits_left, reader.states, reader.left);
+    let mut repeats = reader.repeats;
+    let (mut literal_start, mut start) = *positions;
+    let mut pending = None;
+    while end >= 0 && left != 0 {
+        left -= 1;
+        let [a, b, c] = states;
+        let rows = [*literal_lengths.at(a), *offsets.at(b), *match_lengths.at(c)];
+        let sequence = decode(rows, src, (&mut end, &mut states), left != 0, &mut repeats);
+        let (literal_len, match_len) = (sequence.literal_len as usize, sequence.match_len as usize);
+        let offset = sequence.offset as usize;
+        let ahead = start + literal_len;
+        let end_of_sequence = ahead + match_len;
+        let literal_end = literal_start + literal_len;
+        // `padded` is at most `LITERALS_PADDING` longer than `literals`, which it starts with.
+        if end_of_sequence > room_end
+            || offset.wrapping_sub(1) >= ahead
+            || literal_end + 2 * WIDE > padded.len()
+        {
+            pending = Some(sequence);
+            break;
+        }
+        let planned = Planned {
+            literal_start,
+            start,
+            literal_len,
+            match_len,
+            offset,
+        };
+        write_planned(tape, padded, planned);
+        (literal_start, start) = (literal_end, end_of_sequence);
+    }
+    (reader.bits_left, reader.states, reader.left, reader.repeats) = (end, states, left, repeats);
+    *positions = (literal_start, start);
+    pending
 }
 
 /// Runs the `count` sequences in `src[start..]`. Returns how many bytes they wrote, and how many
