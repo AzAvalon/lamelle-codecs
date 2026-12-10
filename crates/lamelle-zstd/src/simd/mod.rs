@@ -58,6 +58,18 @@ pub(crate) fn can_split() -> bool {
     }
 }
 
+/// What a table of Huffman pairs saves and costs (`HuffmanTable::add_pairs`): symbols per byte of
+/// codes, in sixteenths, and the cost of a row. On Graviton3 the pairs pay from fewer symbols than
+/// with AVX2: a CZI frame of mostly literals (Zstd1, HiLo) decodes 11 % faster with them.
+pub(crate) fn pair_costs() -> (usize, usize) {
+    match Isa::current() {
+        Isa::Avx2 => (25, 11),
+        Isa::Neon => (22, 4),
+        Isa::Sse2 if cfg!(miri) => (25, 11),
+        Isa::Scalar | Isa::Sse2 => (22, 2),
+    }
+}
+
 /// Asks for the cache line at `at`, which is about to be written. It may be anywhere.
 #[inline(always)]
 fn prefetch_write(at: *const u8) {
