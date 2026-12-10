@@ -47,7 +47,6 @@ pub(crate) fn inverse_transform(
         let mut to = simd::Out {
             samples: out,
             stride,
-            size,
             misfit: false,
         };
         if simd::inverse_transform(size, blocks, quant, &mut to) {
@@ -73,9 +72,12 @@ pub(crate) fn inverse_transform_scalar(
         let at = nth * size;
         // For small sizes the check costs as much as the transform.
         if size > 4 && has_only_dc(block) {
-            let dc = block.0[0].wrapping_mul(quant.0[0]);
-            let mean = ((i32::from(dc) + 4) >> 3) + 128;
-            let row = [mean.clamp(0, 255) as u8; 16];
+            let mean = match size {
+                8 => islow::flat_sample(block.0[0], quant.0[0]),
+                // libjpeg-turbo's C code: the mean, exactly, through its range limit
+                _ => scaled::one(block.0[0], quant.0[0]),
+            };
+            let row = [mean; 16];
             for y in 0..size {
                 let start = y * stride + at;
                 let to = out.get_mut(start..start + size).ok_or(Error::Internal)?;
@@ -85,69 +87,15 @@ pub(crate) fn inverse_transform_scalar(
         }
         match size {
             8 => put_rows(&islow::transform(block, quant), 8, out, at, stride)?,
-            2 => put_rows(
-                &scaled::transform(&BASIS_2, block, quant),
-                2,
-                out,
-                at,
-                stride,
-            )?,
-            3 => put_rows(
-                &scaled::transform(&BASIS_3, block, quant),
-                3,
-                out,
-                at,
-                stride,
-            )?,
-            4 => put_rows(
-                &scaled::transform(&BASIS_4, block, quant),
-                4,
-                out,
-                at,
-                stride,
-            )?,
-            5 => put_rows(
-                &scaled::transform(&BASIS_5, block, quant),
-                5,
-                out,
-                at,
-                stride,
-            )?,
-            6 => put_rows(
-                &scaled::transform(&BASIS_6, block, quant),
-                6,
-                out,
-                at,
-                stride,
-            )?,
-            7 => put_rows(
-                &scaled::transform(&BASIS_7, block, quant),
-                7,
-                out,
-                at,
-                stride,
-            )?,
-            10 => put_rows(
-                &scaled::transform(&BASIS_10, block, quant),
-                10,
-                out,
-                at,
-                stride,
-            )?,
-            12 => put_rows(
-                &scaled::transform(&BASIS_12, block, quant),
-                12,
-                out,
-                at,
-                stride,
-            )?,
-            14 => put_rows(
-                &scaled::transform(&BASIS_14, block, quant),
-                14,
-                out,
-                at,
-                stride,
-            )?,
+            2 => put_rows(&scaled::reduced(&BASIS_2, block, quant), 2, out, at, stride)?,
+            3 => put_rows(&scaled::exact(&BASIS_3, block, quant), 3, out, at, stride)?,
+            4 => put_rows(&scaled::reduced(&BASIS_4, block, quant), 4, out, at, stride)?,
+            5 => put_rows(&scaled::exact(&BASIS_5, block, quant), 5, out, at, stride)?,
+            6 => put_rows(&scaled::exact(&BASIS_6, block, quant), 6, out, at, stride)?,
+            7 => put_rows(&scaled::exact(&BASIS_7, block, quant), 7, out, at, stride)?,
+            10 => put_rows(&scaled::exact(&BASIS_10, block, quant), 10, out, at, stride)?,
+            12 => put_rows(&scaled::exact(&BASIS_12, block, quant), 12, out, at, stride)?,
+            14 => put_rows(&scaled::exact(&BASIS_14, block, quant), 14, out, at, stride)?,
             _ => return Err(Error::Internal),
         }
     }

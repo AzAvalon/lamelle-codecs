@@ -1,6 +1,6 @@
 //! Picks the inverse DCT kernel of the instruction set at hand.
 
-use super::idct::{WEIGHTS_2, WEIGHTS_4, WEIGHTS_8, transform};
+use super::idct::{islow, reduced4};
 use super::isa::Isa;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use super::vector::Avx2;
@@ -15,46 +15,36 @@ use super::vector::Sse2;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 use super::vector::Wasm;
 use crate::coefficients::block::Block;
+use crate::idct::islow::{flat_sample, rows_after_first_are_zero};
 
-/// The samples of `L` blocks, `size` a side (8, 4 or 2), in the first bytes of each row.
+/// The samples of `L` blocks, `size` a side (8 or 4), in the first bytes of each row.
 type Samples<const L: usize> = [[[u8; 8]; 8]; L];
 
 #[inline(always)]
-fn by_size<S: Simd<L>, const L: usize, const QUARTER: bool>(
+fn by_size<S: Simd<L>, const L: usize, const SIZE: usize, const SHORTCUT: bool>(
     s: S,
-    size: usize,
     blocks: [&Block; L],
     quant: &Block,
 ) -> Option<Samples<L>> {
-    Some(match size {
-        8 => transform::<S, L, 4, 11, 18, QUARTER>(s, &WEIGHTS_8, blocks, quant),
-        4 => transform::<S, L, 2, 12, 19, QUARTER>(s, &WEIGHTS_4, blocks, quant),
-        2 => transform::<S, L, 1, 13, 20, QUARTER>(s, &WEIGHTS_2, blocks, quant),
+    Some(match SIZE {
+        8 => islow::<S, L, SHORTCUT>(s, blocks, quant),
+        4 => reduced4::<S, L, SHORTCUT>(s, blocks, quant),
         _ => return None,
     })
 }
 
-/// Where the samples go: blocks side by side, `size` samples a side, rows `stride` apart.
+/// Where the samples go: blocks side by side, rows `stride` apart.
 pub(crate) struct Out<'a> {
     pub(crate) samples: &'a mut [u8],
     pub(crate) stride: usize,
-    pub(crate) size: usize,
     /// Set when a block does not fit, which the code rules out.
     pub(crate) misfit: bool,
 }
 
 impl Out<'_> {
+    /// The samples of block `nth`, `N` a side, from the first of `rows`.
     #[inline(always)]
-    fn put(&mut self, nth: usize, rows: &[[u8; 8]; 8]) {
-        match self.size {
-            8 => self.put_square::<8>(nth, rows),
-            4 => self.put_square::<4>(nth, rows),
-            _ => self.put_square::<2>(nth, rows),
-        }
-    }
-
-    #[inline(always)]
-    fn put_square<const N: usize>(&mut self, nth: usize, rows: &[[u8; 8]; 8]) {
+    fn put<const N: usize>(&mut self, nth: usize, rows: &[[u8; 8]; 8]) {
         for (y, row) in rows.iter().take(N).enumerate() {
             let start = y * self.stride + nth * N;
             let to = self
@@ -67,40 +57,51 @@ impl Out<'_> {
             }
         }
     }
+
+    /// Block `nth` of 8 by 8, every sample `value`.
+    #[inline(always)]
+    fn fill(&mut self, nth: usize, value: u8) {
+        for y in 0..8 {
+            let start = y * self.stride + nth * 8;
+            match self
+                .samples
+                .get_mut(start..)
+                .and_then(<[u8]>::first_chunk_mut::<8>)
+            {
+                Some(to) => *to = [value; 8],
+                None => self.misfit = true,
+            }
+        }
+    }
 }
 
-/// Which coefficients of a block are nonzero, for the shortcuts of the transform.
+/// The kind of a block, for libjpeg-turbo's shortcuts.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sparsity {
-    /// Only the DC coefficient.
+enum Kind {
+    /// Only the DC coefficient (8 by 8): one sample value.
     Flat,
-    /// Only the top-left 4 by 4.
-    Quarter,
+    /// The rows libjpeg-turbo's vector code tests are zero: pass 1 is row 0 shifted.
+    ZeroRows,
     Full,
 }
 
 #[inline(always)]
-fn sparsity(block: &Block) -> Sparsity {
-    let or = |range: core::ops::Range<usize>| {
-        let coefficients = block.0.get(range).unwrap_or(&[1]);
-        coefficients.iter().fold(0, |all, &it| all | it)
+fn kind<const SIZE: usize>(block: &Block) -> Kind {
+    let zero = |rows: core::ops::Range<usize>| {
+        block
+            .0
+            .get(8 * rows.start..8 * rows.end)
+            .is_some_and(|it| it.iter().fold(0, |all, &c| all | c) == 0)
     };
-    // Rows 4 to 7, then columns 4 to 7 of rows 0 to 3.
-    if or(32..64) | or(4..8) | or(12..16) | or(20..24) | or(28..32) != 0 {
-        return Sparsity::Full;
+    match SIZE {
+        8 if rows_after_first_are_zero(block) => match block.0.get(1..8) {
+            Some(first) if first.iter().all(|&it| it == 0) => Kind::Flat,
+            _ => Kind::ZeroRows,
+        },
+        // 4: rows 1, 2, 3, 5, 6 and 7 (row 4 has no weight)
+        4 if zero(1..4) && zero(5..8) => Kind::ZeroRows,
+        _ => Kind::Full,
     }
-    match or(1..4) | or(8..12) | or(16..20) | or(24..28) {
-        0 => Sparsity::Flat,
-        _ => Sparsity::Quarter,
-    }
-}
-
-/// The samples of a block with only a DC coefficient: flat, at its rounded mean (as the scalar code).
-#[inline(always)]
-fn flat(block: &Block, quant: &Block) -> [[u8; 8]; 8] {
-    let dc = block.0[0].wrapping_mul(quant.0[0]);
-    let mean = ((i32::from(dc) + 4) >> 3) + 128;
-    [[mean.clamp(0, 255) as u8; 8]; 8]
 }
 
 /// Up to `L` blocks waiting for a transform of their kind.
@@ -117,10 +118,9 @@ impl<const L: usize> Pending<L> {
 
     /// Transforms the waiting blocks (the last one again, in the parts left over).
     #[inline(always)]
-    fn flush<S: Simd<L>, const QUARTER: bool>(
+    fn flush<S: Simd<L>, const SIZE: usize, const SHORTCUT: bool>(
         &mut self,
         s: S,
-        size: usize,
         blocks: &[Block],
         quant: &Block,
         out: &mut Out<'_>,
@@ -136,11 +136,11 @@ impl<const L: usize> Pending<L> {
             let nth = self.blocks.get(i).filter(|_| i < count).copied();
             nth.and_then(|nth| blocks.get(nth)).unwrap_or(last_block)
         });
-        let Some(samples) = by_size::<S, L, QUARTER>(s, size, refs, quant) else {
+        let Some(samples) = by_size::<S, L, SIZE, SHORTCUT>(s, refs, quant) else {
             return false;
         };
         for (&nth, samples) in self.blocks.iter().zip(&samples).take(count) {
-            out.put(nth, samples);
+            out.put::<SIZE>(nth, samples);
         }
         true
     }
@@ -158,39 +158,52 @@ impl<const L: usize> Pending<L> {
 
 /// Transforms `L` blocks of a kind at a time; flat blocks are written directly.
 #[inline(always)]
-fn transform_all<S: Simd<L>, const L: usize>(
+fn transform_all<S: Simd<L>, const L: usize, const SIZE: usize>(
+    s: S,
+    blocks: &[Block],
+    quant: &Block,
+    out: &mut Out<'_>,
+) -> bool {
+    let (mut shortcut, mut full) = (Pending::<L>::EMPTY, Pending::<L>::EMPTY);
+    for (nth, block) in blocks.iter().enumerate() {
+        let done = match kind::<SIZE>(block) {
+            Kind::Flat => {
+                out.fill(nth, flat_sample(block.0[0], quant.0[0]));
+                true
+            }
+            Kind::ZeroRows => {
+                !shortcut.push(nth) || shortcut.flush::<S, SIZE, true>(s, blocks, quant, out)
+            }
+            Kind::Full => !full.push(nth) || full.flush::<S, SIZE, false>(s, blocks, quant, out),
+        };
+        if !done {
+            return false;
+        }
+    }
+    shortcut.flush::<S, SIZE, true>(s, blocks, quant, out)
+        && full.flush::<S, SIZE, false>(s, blocks, quant, out)
+}
+
+/// [`transform_all`] for the sizes with a kernel.
+#[inline(always)]
+fn by_kernel<S: Simd<L>, const L: usize>(
     s: S,
     size: usize,
     blocks: &[Block],
     quant: &Block,
     out: &mut Out<'_>,
 ) -> bool {
-    let (mut quarter, mut full) = (Pending::<L>::EMPTY, Pending::<L>::EMPTY);
-    for (nth, block) in blocks.iter().enumerate() {
-        let done = match sparsity(block) {
-            Sparsity::Flat if size == 8 => {
-                out.put(nth, &flat(block, quant));
-                true
-            }
-            Sparsity::Flat | Sparsity::Quarter => {
-                !quarter.push(nth) || quarter.flush::<S, true>(s, size, blocks, quant, out)
-            }
-            Sparsity::Full => {
-                !full.push(nth) || full.flush::<S, false>(s, size, blocks, quant, out)
-            }
-        };
-        if !done {
-            return false;
-        }
+    match size {
+        8 => transform_all::<S, L, 8>(s, blocks, quant, out),
+        4 => transform_all::<S, L, 4>(s, blocks, quant, out),
+        _ => false,
     }
-    quarter.flush::<S, true>(s, size, blocks, quant, out)
-        && full.flush::<S, false>(s, size, blocks, quant, out)
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #[target_feature(enable = "avx2")]
 fn avx2(s: Avx2, size: usize, blocks: &[Block], quant: &Block, out: &mut Out<'_>) -> bool {
-    transform_all(s, size, blocks, quant, out)
+    by_kernel(s, size, blocks, quant, out)
 }
 
 /// Transforms `blocks` into `out`. False if there is no kernel for `size` or for the processor:
@@ -201,9 +214,6 @@ pub(crate) fn inverse_transform(
     quant: &Block,
     out: &mut Out<'_>,
 ) -> bool {
-    if !matches!(size, 2 | 4 | 8) {
-        return false;
-    }
     match Isa::current() {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         Isa::Avx2 => match Avx2::detect() {
@@ -215,11 +225,11 @@ pub(crate) fn inverse_transform(
             any(target_arch = "x86", target_arch = "x86_64"),
             target_feature = "sse2"
         ))]
-        Isa::Sse2 => transform_all(Sse2, size, blocks, quant, out),
+        Isa::Sse2 => by_kernel(Sse2, size, blocks, quant, out),
         #[cfg(target_arch = "aarch64")]
-        Isa::Neon => transform_all(Neon, size, blocks, quant, out),
+        Isa::Neon => by_kernel(Neon, size, blocks, quant, out),
         #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-        Isa::Simd128 => transform_all(Wasm, size, blocks, quant, out),
+        Isa::Simd128 => by_kernel(Wasm, size, blocks, quant, out),
         _ => false,
     }
 }

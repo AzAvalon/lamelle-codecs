@@ -1,7 +1,7 @@
 //! The rows of samples of one component, and their upsampling (jdsample.c).
 
 use crate::coefficients::block::{Block, Zigzag};
-use crate::idct::inverse_transform;
+use crate::idct::{idct_1x1, inverse_transform};
 #[cfg(feature = "simd")]
 use crate::simd;
 use crate::slices::fill_up;
@@ -85,8 +85,7 @@ impl Plane {
         }
         let out = out.get_mut(..blocks.len()).ok_or(Error::Internal)?;
         for (sample, block) in out.iter_mut().zip(blocks) {
-            let mean = (i32::from(block.dc()) * i32::from(quant.dc()) + 4) >> 3;
-            *sample = (mean + 128).clamp(0, 255) as u8;
+            *sample = idct_1x1(block.dc(), quant.dc());
         }
         Ok(())
     }

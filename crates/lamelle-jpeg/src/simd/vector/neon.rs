@@ -49,11 +49,6 @@ impl Simd<1> for Neon {
         unsafe { from_s32(vdupq_n_s32(value)) }
     }
     #[inline(always)]
-    fn i32x4(self, lanes: [i32; 4]) -> int16x8_t {
-        // SAFETY: reads the 16 bytes of `lanes`.
-        from_s32(unsafe { vld1q_s32(lanes.as_ptr()) })
-    }
-    #[inline(always)]
     fn add16(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
         // SAFETY: NEON is part of every arm64 target.
         unsafe { vaddq_s16(a, b) }
@@ -86,6 +81,21 @@ impl Simd<1> for Neon {
             let high = vmull_high_s16(a, b);
             from_s32(vpaddq_s32(low, high))
         }
+    }
+    #[inline(always)]
+    fn shl16<const N: i32>(self, a: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vshlq_n_s16::<N>(a) }
+    }
+    #[inline(always)]
+    fn pack16_signed(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vreinterpretq_s16_s8(vcombine_s8(vqmovn_s16(a), vqmovn_s16(b))) }
+    }
+    #[inline(always)]
+    fn xor(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { veorq_s16(a, b) }
     }
     #[inline(always)]
     fn shr16<const N: i32>(self, a: int16x8_t) -> int16x8_t {
