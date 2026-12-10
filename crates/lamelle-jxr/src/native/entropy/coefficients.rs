@@ -418,9 +418,25 @@ fn abs_level(
     escaped_level(reader)
 }
 
-/// The level of an escaped `ABS_LEVEL_INDEX`.
+/// The level of an escaped `ABS_LEVEL_INDEX`: at most 38 bits, read without a check each when
+/// they are cached.
 #[inline(never)]
 fn escaped_level(reader: &mut PacketBitReader<'_>) -> Result<i32, EntropyError> {
+    if reader.ensure(38) {
+        let mut fixed = u8::try_from(reader.take_cached(4)).unwrap_or(0) + 4;
+        if fixed == 19 {
+            fixed += u8::try_from(reader.take_cached(2)).unwrap_or(0);
+            if fixed == 22 {
+                fixed += u8::try_from(reader.take_cached(3)).unwrap_or(0);
+            }
+        }
+        // at most 29 bits, after at most 9: within the 38 cached
+        let refinement = i32::try_from(reader.take_cached(fixed)).unwrap_or(i32::MAX);
+        return (1_i32.checked_shl(u32::from(fixed)))
+            .and_then(|base| base.checked_add(2))
+            .and_then(|base| base.checked_add(refinement))
+            .ok_or(EntropyError::CoefficientOverflow);
+    }
     let mut fixed =
         u8::try_from(reader.read_bits(4)?).map_err(|_| EntropyError::CoefficientOverflow)? + 4;
     if fixed == 19 {
