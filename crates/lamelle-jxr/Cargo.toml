@@ -1,0 +1,32 @@
+[package]
+name = "lamelle-jxr"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust JPEG XR decoder for whole-slide image tiles, derived from jxr 0.5.3"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/lamelle-jxr"
+readme = "README.md"
+keywords = ["jpeg-xr", "jxr", "decoder", "wsi", "pathology"]
+categories = ["multimedia::images", "parser-implementations"]
+include = ["/src/**/*.rs", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT", "/NOTICE.md", "/licenses/*"]
+
+[lints]
+workspace = true
+
+[features]
+# Vector kernels (SSE2, AVX2, NEON, WebAssembly SIMD), the only code with `unsafe`. On by default:
+# it changes no output, only the speed. Without it, the crate has no unsafe code at all.
+simd = []
+# `lamelle_jxr::fuzzing`: entry points of the fuzz targets, not part of the API.
+fuzzing = []
+default = ["simd"]
+
+[dependencies]
+
+# The reference of the reduced scales and of the corruption sweeps: jxr 0.5.3, from which this
+# crate derives (its rayon pool needs threads: not on WebAssembly)
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+jxr = { version = "0.5", default-features = false }
