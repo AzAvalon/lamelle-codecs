@@ -6,11 +6,14 @@ use super::color::{convert8, load16, store16};
 use super::vector::Simd;
 
 /// For each of 8 samples from the second: the byte pairs (left, this) and (this, right).
+#[cfg(not(target_arch = "wasm32"))]
 const PAIRS_LOW: [u8; 16] = [0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 4, 3, 4, 4, 5];
+#[cfg(not(target_arch = "wasm32"))]
 const PAIRS_HIGH: [u8; 16] = [4, 5, 5, 6, 5, 6, 6, 7, 6, 7, 7, 8, 7, 8, 8, 9];
 
 /// `w * left + 3w * this` and `3w * this + w * right` of 8 samples per part, interleaved as the
 /// pixels are: 16 values as two vectors of 8 (16-bit). `row` starts one sample early.
+#[cfg(not(target_arch = "wasm32"))]
 #[inline(always)]
 fn blend<S: Simd<L>, const L: usize>(s: S, row: &[u8], at: [usize; L], w: u8) -> Option<[S::V; 2]> {
     let bytes = load16(s, row, at)?;
@@ -25,6 +28,7 @@ fn blend<S: Simd<L>, const L: usize>(s: S, row: &[u8], at: [usize; L], w: u8) ->
 /// 16 output pixels per part from 8 chroma samples: `TWO_ROWS` blends the near and the far
 /// chroma rows (h2v2: `(3 * sum + side + 8 or 7) >> 4` of `sum = 3 * near + far`), else `near`
 /// alone (h2v1: `(3 * this + side + 1 or 2) >> 2`). Chroma rows start one sample early.
+#[cfg(not(target_arch = "wasm32"))]
 #[inline(always)]
 fn chroma<S: Simd<L>, const L: usize, const TWO_ROWS: bool>(
     s: S,
@@ -47,6 +51,41 @@ fn chroma<S: Simd<L>, const L: usize, const TWO_ROWS: bool>(
             s.shr16::<2>(s.add16(high, bias)),
         ])
     }
+}
+
+/// What the other targets' `chroma` gives, from the column sums of the samples instead of their
+/// byte pairs: WebAssembly has no unsigned-by-signed byte dot product (only a relaxed one), and
+/// this takes fewer instructions than its emulation. Each sum (`3 * near + far`, or `near`) is
+/// computed once, then shifted by one and two lanes for `this` and `right`.
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+fn chroma<S: Simd<L>, const L: usize, const TWO_ROWS: bool>(
+    s: S,
+    [near, far]: [&[u8]; 2],
+    at: [usize; L],
+) -> Option<[S::V; 2]> {
+    let three = s.splat_i16(3);
+    let near = load16(s, near, at)?;
+    let (mut low, mut high) = (s.zip_low8(near, s.zero()), s.zip_high8(near, s.zero()));
+    if TWO_ROWS {
+        let far = load16(s, far, at)?;
+        low = s.add16(s.mul16(low, three), s.zip_low8(far, s.zero()));
+        high = s.add16(s.mul16(high, three), s.zip_high8(far, s.zero()));
+    }
+    let this = s.mul16(s.lanes16_from::<1>(low, high), three);
+    let right = s.lanes16_from::<2>(low, high);
+    let (even, odd) = if TWO_ROWS {
+        (
+            s.shr16::<4>(s.add16(s.add16(this, low), s.splat_i16(8))),
+            s.shr16::<4>(s.add16(s.add16(this, right), s.splat_i16(7))),
+        )
+    } else {
+        (
+            s.shr16::<2>(s.add16(s.add16(this, low), s.splat_i16(1))),
+            s.shr16::<2>(s.add16(s.add16(this, right), s.splat_i16(2))),
+        )
+    };
+    Some([s.zip_low16(even, odd), s.zip_high16(even, odd)])
 }
 
 /// Converts a row: `y` has a sample per pixel, `cb` and `cr` one per two pixels (`[near, far]`,

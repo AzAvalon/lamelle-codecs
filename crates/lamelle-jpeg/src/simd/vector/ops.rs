@@ -42,10 +42,11 @@ pub(crate) trait Simd<const L: usize>: Copy {
     /// The bytes of each part of `v` picked by `table` (`pshufb`); an index with its top bit set
     /// gives 0. The default goes through memory (SSE2 has no byte shuffle).
     #[cfg_attr(
-        target_arch = "aarch64",
+        any(target_arch = "aarch64", target_arch = "wasm32"),
         expect(
             dead_code,
-            reason = "for the generic fused kernel, which arm64 does not use"
+            reason = "for the generic fused kernel, which arm64 does not use and WebAssembly \
+                      runs on column sums"
         )
     )]
     fn shuffle8(self, v: Self::V, table: [u8; 16]) -> Self::V {
@@ -66,10 +67,11 @@ pub(crate) trait Simd<const L: usize>: Copy {
     /// 16-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]`, `a` unsigned bytes, `b` signed
     /// (`pmaddubsw`); the callers' sums never saturate.
     #[cfg_attr(
-        target_arch = "aarch64",
+        any(target_arch = "aarch64", target_arch = "wasm32"),
         expect(
             dead_code,
-            reason = "for the generic fused kernel, which arm64 does not use"
+            reason = "for the generic fused kernel, which arm64 does not use and WebAssembly \
+                      runs on column sums"
         )
     )]
     fn maddubs(self, a: Self::V, b: Self::V) -> Self::V {
@@ -85,7 +87,8 @@ pub(crate) trait Simd<const L: usize>: Copy {
         let high = self.madd(self.mul16(a_high, b_high), one);
         self.pack32(low, high)
     }
-    /// `(a * b + (1 << 14)) >> 15` of the 16-bit lanes (`pmulhrsw`), saturated.
+    /// `(a * b + (1 << 14)) >> 15` of the 16-bit lanes (`pmulhrsw`), saturated. The callers never
+    /// pass -32768 in both (the WebAssembly relaxed-simd form relies on it).
     #[cfg_attr(
         target_arch = "aarch64",
         expect(
@@ -119,6 +122,9 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn zip_high16(self, a: Self::V, b: Self::V) -> Self::V;
     fn zip_low32(self, a: Self::V, b: Self::V) -> Self::V;
     fn zip_high32(self, a: Self::V, b: Self::V) -> Self::V;
+    /// The 16-bit lanes `N..N + 8` of `low` then `high` (`N` 1 or 2), per part.
+    #[cfg(target_arch = "wasm32")]
+    fn lanes16_from<const N: usize>(self, low: Self::V, high: Self::V) -> Self::V;
     fn zip_low64(self, a: Self::V, b: Self::V) -> Self::V;
     fn zip_high64(self, a: Self::V, b: Self::V) -> Self::V;
 
