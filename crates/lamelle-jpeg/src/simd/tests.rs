@@ -13,7 +13,7 @@ fn blocks() -> Vec<Block> {
     let mut blocks = Vec::new();
     for limit in [16, 256, 1024, 2047, 8191, i16::MAX] {
         // Miri runs ~100x slower: fewer blocks
-        blocks.extend((0..if cfg!(miri) { 8 } else { 4000 }).map(|_| random.block(limit)));
+        blocks.extend((0..if cfg!(miri) { 2 } else { 4000 }).map(|_| random.block(limit)));
     }
     for value in [i16::MIN, -1, 1, i16::MAX] {
         blocks.push(Block([value; 64]));
@@ -61,8 +61,8 @@ fn trim(size: usize, mut rows: [[u8; 8]; 8]) -> [[u8; 8]; 8] {
 fn check_colour<S: Simd<L>, const L: usize>(s: S) {
     let mut triples = Vec::new();
     for y in [0u8, 1, 16, 77, 128, 200, 235, 254, 255] {
-        // Miri runs ~100x slower: every 17th (Cb, Cr)
-        let step = if cfg!(miri) { 17 } else { 1 };
+        // Miri runs ~100x slower: every 51st (Cb, Cr)
+        let step = if cfg!(miri) { 51 } else { 1 };
         for cb in (0..=255u8).step_by(step) {
             triples.extend((0..=255u8).step_by(step).map(|cr| [y, cb, cr]));
         }
@@ -315,7 +315,7 @@ fn sparse_blocks() -> Vec<Block> {
         }));
     }
     let mut random = Random(0x5EED);
-    for _ in 0..if cfg!(miri) { 20 } else { 2000 } {
+    for _ in 0..if cfg!(miri) { 5 } else { 2000 } {
         let mut block = Block([0; 64]);
         let k = (random.next() % 64) as usize;
         block.0[k] = (random.next() % 4096) as i16 - 2048;

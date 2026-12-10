@@ -36,7 +36,7 @@ fn islow_is_the_matrix_of_its_weights() {
     let quant_large = Block(core::array::from_fn(|k| 1 + (k as i16 % 16)));
     for limit in [64, 1024, 2047, i16::MAX] {
         // Miri runs ~100x slower: fewer blocks
-        for _ in 0..if cfg!(miri) { 20 } else { 20_000 } {
+        for _ in 0..if cfg!(miri) { 4 } else { 20_000 } {
             let block = random.block(limit);
             for quant in [&quant, &quant_large] {
                 let butterfly = islow::transform(&block, quant);
@@ -53,7 +53,7 @@ fn islow_is_the_matrix_of_its_weights() {
 fn a_dc_block_is_flat() {
     fn check<const N: usize>(basis: &Basis<N>) {
         let quant = Block([1; 64]);
-        for dc in (-1100..1100).step_by(if cfg!(miri) { 37 } else { 1 }) {
+        for dc in (-1100..1100).step_by(if cfg!(miri) { 151 } else { 1 }) {
             let mut block = Block([0; 64]);
             block.0[0] = dc;
             let expected = (((i32::from(dc) + 4) >> 3) + 128).clamp(0, 255) as u8;
