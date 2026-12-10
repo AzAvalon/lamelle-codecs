@@ -270,6 +270,12 @@ pub(crate) fn inverse_transform(
         ))]
         Isa::Sse2 => transform_all(Sse2, size, blocks, quant, out),
         #[cfg(target_arch = "aarch64")]
+        Isa::Neon if size == 8 => {
+            // SAFETY: NEON is part of every arm64 target.
+            unsafe { super::idct_neon::transform_8(blocks, quant, out) };
+            true
+        }
+        #[cfg(target_arch = "aarch64")]
         Isa::Neon => transform_all(Neon, size, blocks, quant, out),
         #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
         Isa::Simd128 => transform_all(Wasm, size, blocks, quant, out),

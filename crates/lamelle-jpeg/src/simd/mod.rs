@@ -21,6 +21,8 @@ mod idct;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 mod idct_avx2;
 mod idct_dispatch;
+#[cfg(target_arch = "aarch64")]
+mod idct_neon;
 mod isa;
 mod rows;
 mod upsample;
