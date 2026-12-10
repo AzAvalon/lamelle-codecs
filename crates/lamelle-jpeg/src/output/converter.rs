@@ -22,6 +22,8 @@ pub(crate) struct Output<'o, S> {
     pub(crate) planes: Vec<Plane<S>>,
     /// The largest sample: alpha.
     max: u16,
+    /// Whether every sample is at most `max`: those of a DCT image are, a lossless one's may not.
+    bounded: bool,
     strip_height: usize,
     /// Whether the last row of pixels of a strip needs samples of the next strip.
     looks_ahead: bool,
@@ -114,6 +116,7 @@ impl<'o, S: Sample> Output<'o, S> {
                 9..=12 => 0xFFF,
                 _ => 0xFFFF,
             },
+            bounded: frame.block_size() > 1,
             looks_ahead: raw_strides.is_none()
                 && planes.iter().any(|plane| {
                     matches!(
@@ -223,6 +226,7 @@ impl<'o, S: Sample> Output<'o, S> {
                     out,
                     format,
                     max,
+                    self.bounded,
                 );
             }
             (ColorSpace::Cmyk, [c, m, yellow, k]) => {

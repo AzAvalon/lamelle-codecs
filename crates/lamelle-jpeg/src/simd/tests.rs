@@ -4,8 +4,8 @@ use super::idct::{WEIGHTS_2, WEIGHTS_4, WEIGHTS_8, transform};
 use super::vector::Simd;
 use crate::coefficients::block::Block;
 use crate::color::ycc::ycc_to_rgb;
-use crate::idct::inverse_transform_scalar;
 use crate::idct::tests::Random;
+use crate::idct::{inverse_transform_12, inverse_transform_scalar, transform_12};
 
 /// Blocks: random of growing range, extreme values, and a few by hand.
 fn blocks() -> Vec<Block> {
@@ -199,6 +199,8 @@ fn check_fused<S: Simd<L>, const L: usize>(s: S) {
 
 #[inline(always)]
 fn check<S: Simd<L>, const L: usize>(s: S) {
+    check_12(s);
+    check_wide(s);
     check_colour(s);
     check_fused(s);
     check_upsampling(s);
@@ -346,6 +348,150 @@ fn dispatched_transform_is_the_scalar_code() {
                     assert_eq!(got, expected, "size {size}");
                 }
             }
+        }
+    }
+}
+
+/// The quantization steps of 12-bit images: also the largest, and negative ones (a step above
+/// 32767 turns negative, as `ISLOW_MULT_TYPE` is a `short`).
+fn quants_12() -> [Block; 5] {
+    let [ones, growing, large] = quants();
+    let negative = Block(core::array::from_fn(|k| {
+        if k % 3 == 0 { i16::MIN } else { -1 - k as i16 }
+    }));
+    [ones, growing, large, Block([i16::MAX; 64]), negative]
+}
+
+/// Whether every dequantized coefficient of `block` fits in 16 bits.
+fn fits_in_16_bits(block: &Block, quant: &Block) -> bool {
+    let mut products = block.0.iter().zip(&quant.0);
+    products.all(|(&coef, &step)| i16::try_from(i32::from(coef) * i32::from(step)).is_ok())
+}
+
+/// The 12-bit kernel gives the samples of the scalar code wherever it runs, and declines exactly
+/// where a dequantized coefficient does not fit in 16 bits.
+fn check_12<S: Simd<L>, const L: usize>(s: S) {
+    let is_quarter = |block: &&Block| {
+        let mut coefficients = block.0.iter().enumerate();
+        coefficients.all(|(k, &it)| it == 0 || (k / 8 < 4 && k % 8 < 4))
+    };
+    for quant in &quants_12() {
+        for chunk in sparse_blocks().as_chunks::<L>().0.iter().step_by(3) {
+            let refs: [&Block; L] = chunk.each_ref();
+            let fits = refs.iter().all(|block| fits_in_16_bits(block, quant));
+            let mut results = vec![super::idct12::transform::<S, L, false>(s, refs, quant)];
+            if refs.iter().all(is_quarter) {
+                results.push(super::idct12::transform::<S, L, true>(s, refs, quant));
+            }
+            for samples in results {
+                assert_eq!(samples.is_some(), fits);
+                for (part, block) in chunk.iter().enumerate().filter(|_| fits) {
+                    let samples = samples.unwrap();
+                    let rows: [[u16; 8]; 8] = core::array::from_fn(|y| samples[y][part]);
+                    assert_eq!(rows, transform_12(block, quant), "{:?}", block.0);
+                }
+            }
+        }
+    }
+}
+
+/// What the dispatch picks for 12-bit images on this processor (at most `LAMELLE_JPEG_SIMD`),
+/// on rows of blocks, the coefficients too large for its 32 bits included.
+#[test]
+fn dispatched_12_bit_transform_is_the_scalar_code() {
+    let blocks = sparse_blocks();
+    for quant in &quants_12() {
+        for row in blocks.chunks(37) {
+            let stride = 8 * row.len() + 3;
+            let mut expected = vec![0; stride * 8];
+            inverse_transform_12(row, quant, 8, &mut expected, stride).unwrap();
+            let mut got = vec![0; stride * 8];
+            if super::inverse_transform_12(row, quant, &mut got, stride) {
+                assert_eq!(got, expected);
+            }
+        }
+    }
+}
+
+/// Rows of 16-bit samples: of at most `max`, random and the extremes.
+fn wide_rows(random: &mut Random, len: usize, max: u16) -> Vec<u16> {
+    let mut row: Vec<u16> = (0..len)
+        .map(|_| (random.next() % (u64::from(max) + 1)) as u16)
+        .collect();
+    let ends = len.min(4);
+    row[..ends].copy_from_slice(&[0, max, 0, max][..ends]);
+    row
+}
+
+/// The 16-bit kernels give the scalar code's samples: colour conversion and upsampling of 12-bit
+/// samples, interleaving of any.
+fn check_wide<S: Simd<L>, const L: usize>(s: S) {
+    use crate::color::wide;
+    use crate::options::PixelFormat;
+    let mut random = Random(0x0C0F_FEE5);
+    for len in [0, 7, 8, 16, 17, 33, 100, 257] {
+        for _ in 0..20 {
+            let [a, b, c] = [(); 3].map(|()| wide_rows(&mut random, len + 2, 4095));
+            for (channels, format) in [(3, PixelFormat::Rgb), (4, PixelFormat::Rgba)] {
+                let mut expected = vec![0; channels * len];
+                wide::ycc(
+                    &a[..len],
+                    &b[..len],
+                    &c[..len],
+                    &mut expected,
+                    format,
+                    4095,
+                    false,
+                );
+                let mut got = vec![0; channels * len];
+                let done = match channels {
+                    3 => super::wide::ycc::<S, L, 3>(s, &a[..len], &b[..len], &c[..len], &mut got),
+                    _ => super::wide::ycc::<S, L, 4>(s, &a[..len], &b[..len], &c[..len], &mut got),
+                };
+                assert_eq!(got[..channels * done], expected[..channels * done]);
+                assert!(len - done < 8 * L);
+            }
+            let [red, green, blue] = [(); 3].map(|()| wide_rows(&mut random, len, u16::MAX));
+            for (channels, format) in [(3, PixelFormat::Rgb), (4, PixelFormat::Rgba)] {
+                let mut expected = vec![0; channels * len];
+                for (k, pixel) in expected.chunks_exact_mut(channels).enumerate() {
+                    pixel[..3].copy_from_slice(&[red[k], green[k], blue[k]]);
+                    if channels == 4 {
+                        pixel[3] = 4095;
+                    }
+                }
+                let mut got = vec![0; channels * len];
+                let done = match channels {
+                    3 => super::wide::interleave::<S, L, 3>(s, &red, &green, &blue, &mut got, 4095),
+                    _ => super::wide::interleave::<S, L, 4>(s, &red, &green, &blue, &mut got, 4095),
+                };
+                assert_eq!(
+                    got[..channels * done],
+                    expected[..channels * done],
+                    "{format:?}"
+                );
+            }
+            // Upsampling: the rows start one sample before the first.
+            let sums: Vec<u32> = (0..len + 2)
+                .map(|k| 3 * u32::from(a[k]) + u32::from(b[k]))
+                .collect();
+            let mut expected = vec![0; 2 * len];
+            for (k, out) in expected.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let (left, this, right) =
+                    (u32::from(a[k]), u32::from(a[k + 1]), u32::from(a[k + 2]));
+                out[0] = ((3 * this + left + 1) >> 2) as u16;
+                out[1] = ((3 * this + right + 2) >> 2) as u16;
+            }
+            let mut got = vec![0; 2 * len];
+            let done = super::wide::h2v1(s, &a, len, &mut got);
+            assert_eq!(got[..2 * done], expected[..2 * done], "h2v1");
+            for (k, out) in expected.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let (left, this, right) = (sums[k], sums[k + 1], sums[k + 2]);
+                out[0] = ((3 * this + left + 8) >> 4) as u16;
+                out[1] = ((3 * this + right + 7) >> 4) as u16;
+            }
+            let done = super::wide::h2v2(s, &a, &b, len, &mut got);
+            assert_eq!(got[..2 * done], expected[..2 * done], "h2v2");
         }
     }
 }

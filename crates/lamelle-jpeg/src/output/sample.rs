@@ -79,8 +79,16 @@ pub(crate) trait Sample: Copy + Default + Send + Sync + 'static {
     }
 
     /// The rows of the components to pixels in `format`. `max` is the largest sample, which
-    /// alpha takes.
-    fn ycc(y: &[Self], cb: &[Self], cr: &[Self], out: &mut [Self], format: PixelFormat, max: u16);
+    /// alpha takes; with `bounded`, no sample is larger.
+    fn ycc(
+        y: &[Self],
+        cb: &[Self],
+        cr: &[Self],
+        out: &mut [Self],
+        format: PixelFormat,
+        max: u16,
+        bounded: bool,
+    );
     fn rgb(r: &[Self], g: &[Self], b: &[Self], out: &mut [Self], format: PixelFormat, max: u16);
     fn gray(gray: &[Self], out: &mut [Self], format: PixelFormat, max: u16);
     fn cmyk(c: [&[Self]; 4], out: &mut [Self], format: PixelFormat);
@@ -159,7 +167,15 @@ impl Sample for u8 {
     }
 
     #[inline(always)]
-    fn ycc(y: &[Self], cb: &[Self], cr: &[Self], out: &mut [Self], format: PixelFormat, _: u16) {
+    fn ycc(
+        y: &[Self],
+        cb: &[Self],
+        cr: &[Self],
+        out: &mut [Self],
+        format: PixelFormat,
+        _: u16,
+        _: bool,
+    ) {
         rows::ycc(y, cb, cr, out, format);
     }
 
@@ -209,6 +225,10 @@ impl Sample for u16 {
         out: &mut [Self],
         stride: usize,
     ) -> Result<()> {
+        #[cfg(feature = "simd")]
+        if size == 8 && simd::inverse_transform_12(blocks, quant, out, stride) {
+            return Ok(());
+        }
         inverse_transform_12(blocks, quant, size, out, stride)
     }
 
@@ -217,8 +237,29 @@ impl Sample for u16 {
         (((dc + 4) >> 3) + 2048).clamp(0, 4095) as u16
     }
 
-    fn ycc(y: &[Self], cb: &[Self], cr: &[Self], out: &mut [Self], format: PixelFormat, max: u16) {
-        wide::ycc(y, cb, cr, out, format, max);
+    fn ycc(
+        y: &[Self],
+        cb: &[Self],
+        cr: &[Self],
+        out: &mut [Self],
+        format: PixelFormat,
+        max: u16,
+        bounded: bool,
+    ) {
+        wide::ycc(y, cb, cr, out, format, max, bounded);
+    }
+
+    /// Only DCT images, of at most 4095, are upsampled with blending.
+    #[cfg(feature = "simd")]
+    #[inline(always)]
+    fn upsample_h2v1_vector(row: &[Self], width: usize, out: &mut [Self]) -> usize {
+        simd::upsample12_h2v1(row, width, out)
+    }
+
+    #[cfg(feature = "simd")]
+    #[inline(always)]
+    fn upsample_h2v2_vector(near: &[Self], far: &[Self], width: usize, out: &mut [Self]) -> usize {
+        simd::upsample12_h2v2(near, far, width, out)
     }
 
     fn rgb(r: &[Self], g: &[Self], b: &[Self], out: &mut [Self], format: PixelFormat, max: u16) {

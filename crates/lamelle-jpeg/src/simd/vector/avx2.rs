@@ -79,6 +79,71 @@ impl Simd<2> for Avx2 {
         unsafe { _mm256_sub_epi32(a, b) }
     }
     #[inline(always)]
+    fn mul32(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_mullo_epi32(a, b) }
+    }
+    #[inline(always)]
+    fn shl32<const N: i32>(self, a: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_slli_epi32::<N>(a) }
+    }
+    #[inline(always)]
+    fn or(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_or_si256(a, b) }
+    }
+    #[inline(always)]
+    fn max16(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_max_epi16(a, b) }
+    }
+    #[inline(always)]
+    fn min16(self, a: __m256i, b: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_min_epi16(a, b) }
+    }
+    #[inline(always)]
+    fn shru16<const N: i32>(self, a: __m256i) -> __m256i {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_srli_epi16::<N>(a) }
+    }
+    #[inline(always)]
+    fn load_u16(self, [low, high]: [&[u16; 8]; 2]) -> __m256i {
+        // SAFETY: reads the 16 bytes of each row, unaligned.
+        let [low, high] = unsafe {
+            [
+                _mm_loadu_si128(low.as_ptr().cast()),
+                _mm_loadu_si128(high.as_ptr().cast()),
+            ]
+        };
+        join(low, high)
+    }
+    #[inline(always)]
+    fn mul_wide16(self, a: __m256i, b: __m256i) -> [__m256i; 3] {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe {
+            let (low, high) = (_mm256_mullo_epi16(a, b), _mm256_mulhi_epi16(a, b));
+            [
+                _mm256_unpacklo_epi16(low, high),
+                _mm256_unpackhi_epi16(low, high),
+                _mm256_xor_si256(high, _mm256_srai_epi16::<15>(low)),
+            ]
+        }
+    }
+    #[inline(always)]
+    fn any(self, v: __m256i) -> bool {
+        // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
+        unsafe { _mm256_testz_si256(v, v) == 0 }
+    }
+    #[inline(always)]
+    fn store16(self, v: __m256i, out: [&mut [u16; 8]; 2]) {
+        for (part, out) in parts(v).into_iter().zip(out) {
+            // SAFETY: writes the 16 bytes of `out`, unaligned.
+            unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), part) }
+        }
+    }
+    #[inline(always)]
     fn mulhrs16(self, a: __m256i, b: __m256i) -> __m256i {
         // SAFETY: an `Avx2` exists only on a processor with AVX2 (`Avx2::detect`).
         unsafe { _mm256_mulhrs_epi16(a, b) }

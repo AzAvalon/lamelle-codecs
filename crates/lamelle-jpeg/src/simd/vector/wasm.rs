@@ -47,6 +47,54 @@ impl Simd<1> for Wasm {
         i32x4_sub(a, b)
     }
     #[inline(always)]
+    fn mul32(self, a: v128, b: v128) -> v128 {
+        i32x4_mul(a, b)
+    }
+    #[inline(always)]
+    fn shl32<const N: i32>(self, a: v128) -> v128 {
+        i32x4_shl(a, N.cast_unsigned())
+    }
+    #[inline(always)]
+    fn or(self, a: v128, b: v128) -> v128 {
+        v128_or(a, b)
+    }
+    #[inline(always)]
+    fn max16(self, a: v128, b: v128) -> v128 {
+        i16x8_max(a, b)
+    }
+    #[inline(always)]
+    fn min16(self, a: v128, b: v128) -> v128 {
+        i16x8_min(a, b)
+    }
+    #[inline(always)]
+    fn shru16<const N: i32>(self, a: v128) -> v128 {
+        u16x8_shr(a, N.cast_unsigned())
+    }
+    #[inline(always)]
+    fn load_u16(self, [row]: [&[u16; 8]; 1]) -> v128 {
+        // SAFETY: reads the 16 bytes of `row`.
+        unsafe { v128_load(row.as_ptr().cast()) }
+    }
+    #[inline(always)]
+    fn mul_wide16(self, a: v128, b: v128) -> [v128; 3] {
+        let low = i32x4_extmul_low_i16x8(a, b);
+        let high = i32x4_extmul_high_i16x8(a, b);
+        // the products saturated to 16 bits, widened back, against the products
+        let saturated = i16x8_narrow_i32x4(low, high);
+        let low_misfit = v128_xor(i32x4_extend_low_i16x8(saturated), low);
+        let high_misfit = v128_xor(i32x4_extend_high_i16x8(saturated), high);
+        [low, high, v128_or(low_misfit, high_misfit)]
+    }
+    #[inline(always)]
+    fn any(self, v: v128) -> bool {
+        v128_any_true(v)
+    }
+    #[inline(always)]
+    fn store16(self, v: v128, [out]: [&mut [u16; 8]; 1]) {
+        // SAFETY: writes the 16 bytes of `out`.
+        unsafe { v128_store(out.as_mut_ptr().cast(), v) }
+    }
+    #[inline(always)]
     fn mulhrs16(self, a: v128, b: v128) -> v128 {
         i16x8_q15mulr_sat(a, b)
     }

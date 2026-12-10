@@ -1,7 +1,9 @@
-//! Rows of 16-bit samples to pixels (jdcolor.c and jdcolext.c built for 12 and 16 bits), in
-//! scalar code: libjpeg-turbo has no vector kernels for them either.
+//! Rows of 16-bit samples to pixels (jdcolor.c and jdcolext.c built for 12 and 16 bits). The
+//! vector kernels (feature `simd`) do what they can of a row, this code the rest.
 
 use crate::options::PixelFormat;
+#[cfg(feature = "simd")]
+use crate::simd;
 
 const SCALE_BITS: u32 = 16;
 const ONE_HALF: i64 = 1 << (SCALE_BITS - 1);
@@ -38,7 +40,20 @@ fn put_rgb(out: &mut [u16], format: PixelFormat, max: u16, pixels: impl Iterator
     }
 }
 
-/// `max` is 4095: only 12-bit DCT images are converted from YCbCr.
+/// The rows of the pixels from `done` on.
+fn rest<'a>(
+    [a, b, c]: [&'a [u16]; 3],
+    out: &'a mut [u16],
+    format: PixelFormat,
+    done: usize,
+) -> ([&'a [u16]; 3], &'a mut [u16]) {
+    let from = [a, b, c].map(|row| row.get(done..).unwrap_or_default());
+    let channels = if format == PixelFormat::Rgba { 4 } else { 3 };
+    (from, out.get_mut(done * channels..).unwrap_or_default())
+}
+
+/// Only images of 12 bits or less are converted from YCbCr (`max` 4095 or less); with `bounded`
+/// no sample is above `max`, and the vector kernels take those of 12-bit images.
 pub(crate) fn ycc(
     y: &[u16],
     cb: &[u16],
@@ -46,10 +61,20 @@ pub(crate) fn ycc(
     out: &mut [u16],
     format: PixelFormat,
     max: u16,
+    bounded: bool,
 ) {
     if format == PixelFormat::Gray {
         return gray(y, out, format, max);
     }
+    #[cfg(feature = "simd")]
+    let done = match format {
+        PixelFormat::Rgb if bounded && max == 4095 => simd::ycc12_rgb_row(y, cb, cr, out),
+        PixelFormat::Rgba if bounded && max == 4095 => simd::ycc12_rgba_row(y, cb, cr, out),
+        _ => 0,
+    };
+    #[cfg(not(feature = "simd"))]
+    let (done, _) = (0, bounded);
+    let ([y, cb, cr], out) = rest([y, cb, cr], out, format, done);
     let center = (i64::from(max) + 1) / 2;
     let limit = |it: i64| it.clamp(0, max.into()) as u16;
     let pixels = y.iter().zip(cb).zip(cr).map(|((&y, &cb), &cr)| {
@@ -63,6 +88,15 @@ pub(crate) fn ycc(
 }
 
 pub(crate) fn rgb(r: &[u16], g: &[u16], b: &[u16], out: &mut [u16], format: PixelFormat, max: u16) {
+    #[cfg(feature = "simd")]
+    let done = match format {
+        PixelFormat::Rgb => simd::rgb16_row(r, g, b, out),
+        PixelFormat::Rgba => simd::rgba16_row(r, g, b, out, max),
+        PixelFormat::Gray => 0,
+    };
+    #[cfg(not(feature = "simd"))]
+    let done = 0;
+    let ([r, g, b], out) = rest([r, g, b], out, format, done);
     let pixels = r.iter().zip(g).zip(b).map(|((&r, &g), &b)| [r, g, b]);
     put_rgb(out, format, max, pixels);
 }

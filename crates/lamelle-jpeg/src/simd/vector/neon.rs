@@ -79,6 +79,67 @@ impl Simd<1> for Neon {
         unsafe { from_s32(vsubq_s32(s32(a), s32(b))) }
     }
     #[inline(always)]
+    fn mul32(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { from_s32(vmulq_s32(s32(a), s32(b))) }
+    }
+    #[inline(always)]
+    fn shl32<const N: i32>(self, a: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { from_s32(vshlq_n_s32::<N>(s32(a))) }
+    }
+    #[inline(always)]
+    fn or(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vorrq_s16(a, b) }
+    }
+    #[inline(always)]
+    fn max16(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vmaxq_s16(a, b) }
+    }
+    #[inline(always)]
+    fn min16(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vminq_s16(a, b) }
+    }
+    #[inline(always)]
+    fn shru16<const N: i32>(self, a: int16x8_t) -> int16x8_t {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vreinterpretq_s16_u16(vshrq_n_u16::<N>(vreinterpretq_u16_s16(a))) }
+    }
+    #[inline(always)]
+    fn load_u16(self, [row]: [&[u16; 8]; 1]) -> int16x8_t {
+        // SAFETY: reads the 16 bytes of `row`.
+        unsafe { vreinterpretq_s16_u16(vld1q_u16(row.as_ptr())) }
+    }
+    #[inline(always)]
+    fn mul_wide16(self, a: int16x8_t, b: int16x8_t) -> [int16x8_t; 3] {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe {
+            let low = vmull_s16(vget_low_s16(a), vget_low_s16(b));
+            let high = vmull_high_s16(a, b);
+            // the products saturated to 16 bits, widened back, against the products
+            let low_misfit = veorq_s32(vmovl_s16(vqmovn_s32(low)), low);
+            let high_misfit = veorq_s32(vmovl_s16(vqmovn_s32(high)), high);
+            [
+                from_s32(low),
+                from_s32(high),
+                from_s32(vorrq_s32(low_misfit, high_misfit)),
+            ]
+        }
+    }
+    #[inline(always)]
+    fn any(self, v: int16x8_t) -> bool {
+        // SAFETY: NEON is part of every arm64 target.
+        unsafe { vmaxvq_u16(vreinterpretq_u16_s16(v)) != 0 }
+    }
+    #[inline(always)]
+    fn store16(self, v: int16x8_t, [out]: [&mut [u16; 8]; 1]) {
+        // SAFETY: writes the 16 bytes of `out`.
+        unsafe { vst1q_u16(out.as_mut_ptr(), vreinterpretq_u16_s16(v)) }
+    }
+    #[inline(always)]
     fn mulhrs16(self, a: int16x8_t, b: int16x8_t) -> int16x8_t {
         // SAFETY: NEON is part of every arm64 target.
         unsafe { vqrdmulhq_s16(a, b) }

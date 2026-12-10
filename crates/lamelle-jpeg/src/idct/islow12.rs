@@ -89,7 +89,7 @@ fn range_limit(sum: i64) -> u16 {
 }
 
 /// 8 rows of 8 samples.
-fn transform(block: &Block, quant: &Block) -> [[u16; 8]; 8] {
+pub(crate) fn transform(block: &Block, quant: &Block) -> [[u16; 8]; 8] {
     // Pass 1: the columns, into 32-bit work rows.
     let mut work = [[0i32; 8]; 8];
     for x in 0..8 {
@@ -111,6 +111,18 @@ fn transform(block: &Block, quant: &Block) -> [[u16; 8]; 8] {
         let sums = butterfly(row.map(i64::from));
         sums.map(|sum| range_limit(descale(sum, CONST_BITS + PASS1_BITS + 3)))
     })
+}
+
+/// The sample of every pixel of a block with no AC coefficients: [`transform`] of it.
+#[cfg(feature = "simd")]
+pub(crate) fn flat_sample(block: &Block, quant: &Block) -> u16 {
+    let (coef, step) = (block.0.first(), quant.0.first());
+    let dc = i64::from(*coef.unwrap_or(&0)) * i64::from(*step.unwrap_or(&0));
+    let work = descale(dc << CONST_BITS, CONST_BITS - PASS1_BITS) as i32;
+    range_limit(descale(
+        i64::from(work) << CONST_BITS,
+        CONST_BITS + PASS1_BITS + 3,
+    ))
 }
 
 /// Writes 8 by 8 samples for each of `blocks`, side by side, rows `stride` apart. 12-bit images

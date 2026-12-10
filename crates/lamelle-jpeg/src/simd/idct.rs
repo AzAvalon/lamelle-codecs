@@ -78,7 +78,7 @@ pub(crate) const CENTER_AND_ROUND: i32 = (128 << 5) + 16;
 
 /// Transposes 8 rows of 8 16-bit lanes.
 #[inline(always)]
-fn transpose<S: Simd<L>, const L: usize>(s: S, r: [S::V; 8]) -> [S::V; 8] {
+pub(super) fn transpose<S: Simd<L>, const L: usize>(s: S, r: [S::V; 8]) -> [S::V; 8] {
     let a = [
         s.zip_low16(r[0], r[1]),
         s.zip_high16(r[0], r[1]),
