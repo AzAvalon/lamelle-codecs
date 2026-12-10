@@ -7,6 +7,9 @@ build without the libraries they are compared with. It holds:
 - the pixel tests against libjpeg-turbo (`tests/parity.rs`, `make parity`);
 - the list of tile corpora (`corpus.tsv`);
 - the benchmark site and what builds it (`pages/` and `ci/`, copied from lamelle's).
+- the reference run of [BENCH.md](../BENCH.md) (`results/98bdc3f/cells.tsv`), from dedicated
+  machines. It is kept apart from the GitHub runners' results: the site never shows it, and the
+  two are never compared.
 
 ## The decoders
 

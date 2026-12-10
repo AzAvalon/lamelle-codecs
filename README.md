@@ -10,6 +10,8 @@ image reader. Each decoder is a crate of its own in `crates/`.
 The decoders give the same pixels as the reference C libraries, byte for byte, and are written
 in safe Rust. Their origins and licences are listed in [NOTICE.md](NOTICE.md).
 
+How fast they are, against libjpeg-turbo and other decoders: [BENCH.md](BENCH.md).
+
 ## License
 
 Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
