@@ -4,7 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from changed_crates import bench_touched, changed_paths, fuzz_targets, touched
+from changed_crates import (
+    bench_touched,
+    changed_paths,
+    fuzz_targets,
+    lock_changes,
+    manifest_changes,
+    tool_changes,
+    touched,
+)
 
 EVERY = ["lamelle-jpeg", "lamelle-zstd"]
 
@@ -35,6 +43,58 @@ class Touched(unittest.TestCase):
 
     def test_a_deleted_crate_tests_every_crate(self) -> None:
         self.assertEqual(touched(["crates/old/src/lib.rs"], EVERY), EVERY)
+
+
+    def test_a_workspace_file_resolved_to_some_crates(self) -> None:
+        resolve = {"Cargo.lock": {"lamelle-zstd"}, "deny-me": None}.get
+        self.assertEqual(touched(["Cargo.lock"], EVERY, resolve), ["lamelle-zstd"])
+        self.assertEqual(touched(["Cargo.lock", "Makefile"], EVERY, resolve), EVERY)
+
+    def test_deny_toml_tests_nothing(self) -> None:
+        self.assertEqual(touched(["deny.toml"], EVERY), [])
+
+
+def lock(*packages: str) -> str:
+    return "version = 4\n" + "".join(f"\n[[package]]\n{p}\n" for p in packages)
+
+
+JPEG = 'name = "lamelle-jpeg"\nversion = "0.1.0"\ndependencies = ["gcd"]'
+ZSTD = 'name = "lamelle-zstd"\nversion = "0.1.0"\ndependencies = ["zstd"]'
+GCD = 'name = "gcd"\nversion = "2.3.0"\nsource = "registry+x"'
+ZSTD_C = 'name = "zstd"\nversion = "0.14.5"\nsource = "registry+x"'
+
+
+class Lock(unittest.TestCase):
+    def test_a_new_crate_and_its_dependencies_leave_the_others(self) -> None:
+        self.assertEqual(lock_changes(lock(JPEG, GCD), lock(JPEG, GCD, ZSTD, ZSTD_C)),
+                         {"lamelle-zstd"})
+
+    def test_a_shared_dependency_bump_tests_its_users(self) -> None:
+        bumped = GCD.replace("2.3.0", "2.4.0")
+        self.assertEqual(lock_changes(lock(JPEG, GCD, ZSTD, ZSTD_C),
+                                      lock(JPEG, bumped, ZSTD, ZSTD_C)), {"lamelle-jpeg"})
+
+    def test_versioned_dependency_entries(self) -> None:
+        two = lock(JPEG.replace('["gcd"]', '["gcd 2.3.0"]'), GCD, GCD.replace("2.3.0", "1.0.0"))
+        self.assertEqual(lock_changes(two, two), set())
+
+
+class Manifest(unittest.TestCase):
+    BASE = '[workspace]\nmembers = ["a"]\n\n[profile.release]\nlto = "thin"\n'
+
+    def test_members_only(self) -> None:
+        after = self.BASE.replace('["a"]', '["a", "b"]')
+        self.assertEqual(manifest_changes(self.BASE, after), set())
+
+    def test_anything_else(self) -> None:
+        self.assertIsNone(manifest_changes(self.BASE, self.BASE.replace("thin", "fat")))
+
+
+class Tools(unittest.TestCase):
+    def test_a_script_runs_by_make_or_not(self) -> None:
+        runners = 'RUNNER="node $(CURDIR)/tools/wasi-run.mjs"'
+        self.assertIsNone(tool_changes("tools/wasi-run.mjs", runners))
+        self.assertEqual(tool_changes("tools/make-zstd-fuzz-seeds.sh", runners), set())
 
 
 class Base(unittest.TestCase):
