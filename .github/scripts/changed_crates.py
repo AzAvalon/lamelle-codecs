@@ -1,10 +1,17 @@
 """The crates of crates/ a CI run tests, as GitHub Actions outputs (_changes.yml).
 
 A pull request tests the crates whose directory it touches. A file that every crate depends on
-(the workspace manifest and lock, the toolchain, the Makefile, the workflows, the Cargo and
-nextest settings...) tests them all. Files that no crate builds from (documentation, the bench,
-the licences, the issue templates) test none. Any other event (a push, the schedule, a run by
-hand) tests every crate.
+(the toolchain, the Makefile, the workflows, the Cargo and nextest settings...) tests them all.
+Files that no crate builds from (documentation, the bench, the licences, the issue templates,
+deny.toml, scripts of tools/ that no Makefile target or workflow runs) test none. Two files are
+read more closely:
+
+  Cargo.lock  tests each crate whose resolved dependencies (the packages it reaches, dev and
+              build dependencies included, with their versions and sources) changed;
+  Cargo.toml  (the workspace manifest) tests nothing when only its member list changed (the new
+              or removed crate is tested through its own directory), every crate otherwise.
+
+Any other event (a push, the schedule, a run by hand) tests every crate.
 
 Outputs:
   crates  the crates as a JSON list, e.g. ["lamelle-jpeg"]
@@ -21,6 +28,9 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
+from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 # no crate builds from these: they test nothing
@@ -30,6 +40,7 @@ IGNORED = (
     re.compile(r"\.github/(ISSUE_TEMPLATE/.*|CODEOWNERS|pull_request_template\.md)"),
     re.compile(r"\.github/workflows/(audit|bench|publish|release)\.yml"),
     re.compile(r"(bench|licenses)/.*"),
+    re.compile(r"deny\.toml"),  # cargo-deny only (audit.yml)
 )
 CRATE = re.compile(r"crates/([^/]+)/.*")
 
@@ -39,19 +50,118 @@ def crates_of(root: Path) -> list[str]:
     return sorted(p.parent.name for p in root.glob("crates/*/Cargo.toml"))
 
 
-def touched(paths: list[str], every: list[str]) -> list[str]:
-    """The crates the changed `paths` test: each crate whose directory holds one, or all of
-    `every` when one is outside crates/ and not ignored."""
+# a workspace-wide file: the crates it tests (None: every crate)
+Resolver = Callable[[str], set[str] | None]
+
+
+def touched(paths: list[str], every: list[str], resolve: Resolver = lambda _: None) -> list[str]:
+    """The crates the changed `paths` test: each crate whose directory holds one, plus what
+    `resolve` says of each workspace-wide file (all of `every` when it says None)."""
     found: set[str] = set()
     for path in paths:
         if any(p.fullmatch(path) for p in IGNORED):
             continue
         m = CRATE.fullmatch(path)
-        if m is None or m.group(1) not in every:
-            # a workspace-wide file, or a crate that no longer exists (deleted by the change)
+        if m is not None and m.group(1) in every:
+            found.add(m.group(1))
+            continue
+        # a workspace-wide file, or a crate that no longer exists (deleted by the change)
+        some = resolve(path) if m is None else None
+        if some is None:
             return list(every)
-        found.add(m.group(1))
+        found |= some & set(every)
     return sorted(found)
+
+
+def lock_closures(text: str) -> dict[str, frozenset[tuple[str, str, str]]]:
+    """For each workspace package of a Cargo.lock (no `source`), every package it reaches through
+    the lock's dependency lists, as (name, version, source)."""
+    packages = tomllib.loads(text).get("package", [])
+    by_name: dict[str, list[dict]] = defaultdict(list)
+    for p in packages:
+        by_name[p["name"]].append(p)
+
+    def key(p: dict) -> tuple[str, str, str]:
+        return (p["name"], p["version"], p.get("source", ""))
+
+    def deps(p: dict) -> list[dict]:
+        out = []
+        for dep in p.get("dependencies", []):
+            # "name", "name version" or "name version (source)"
+            name, _, rest = dep.partition(" ")
+            version = rest.split(" ")[0]
+            candidates = by_name.get(name, [])
+            out += [c for c in candidates if c["version"] == version] if version else candidates
+        return out
+
+    closures = {}
+    for root in (p for p in packages if "source" not in p):
+        seen: set[tuple[str, str, str]] = set()
+        stack = [root]
+        while stack:
+            p = stack.pop()
+            if key(p) in seen:
+                continue
+            seen.add(key(p))
+            stack += deps(p)
+        closures[root["name"]] = frozenset(seen)
+    return closures
+
+
+def lock_changes(before: str, after: str) -> set[str]:
+    """The workspace packages whose dependency closure differs between two Cargo.lock texts."""
+    old, new = lock_closures(before), lock_closures(after)
+    return {name for name, closure in new.items() if old.get(name) != closure}
+
+
+def manifest_changes(before: str, after: str) -> set[str] | None:
+    """Nothing when two workspace manifests differ only in their member list, else None."""
+
+    def without_members(text: str) -> dict:
+        doc = tomllib.loads(text)
+        doc.get("workspace", {}).pop("members", None)
+        return doc
+
+    return set() if without_members(before) == without_members(after) else None
+
+
+def tool_changes(path: str, runners: str) -> set[str] | None:
+    """A script of tools/ tests every crate when a Makefile target or a workflow runs it (its
+    path appears in `runners`), nothing otherwise."""
+    return None if path in runners else set()
+
+
+def git_show(rev: str, path: str) -> str:
+    """A file as it is at `rev` ("" when it does not exist there)."""
+    shown = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else ""
+
+
+def resolver(base: str, root: Path) -> Resolver:
+    """The workspace-wide files read closely, against the merge base of `base` and HEAD."""
+    merge_base = subprocess.run(
+        ["git", "merge-base", "--end-of-options", base, "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    runners = "\n".join(
+        p.read_text() for p in [root / "Makefile", *root.glob(".github/workflows/*.yml")]
+    )
+
+    def resolve(path: str) -> set[str] | None:
+        try:
+            if path == "Cargo.lock":
+                return lock_changes(git_show(merge_base, path), (root / path).read_text())
+            if path == "Cargo.toml":
+                return manifest_changes(git_show(merge_base, path), (root / path).read_text())
+        except (OSError, tomllib.TOMLDecodeError):
+            return None
+        if path.startswith("tools/"):
+            return tool_changes(path, runners)
+        return None
+
+    return resolve
 
 
 def bench_touched(paths: list[str], crates: list[str]) -> bool:
@@ -100,7 +210,7 @@ def main() -> None:
 
     every = crates_of(args.root)
     paths = changed_paths(args.base) if args.base else None
-    crates = touched(paths, every) if paths is not None else every
+    crates = touched(paths, every, resolver(args.base, args.root)) if paths is not None else every
     outputs = {
         "crates": json.dumps(crates),
         "list": " ".join(crates),
