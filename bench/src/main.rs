@@ -4,6 +4,8 @@
 //!                            [--rounds 7] [--reps 5] [--flags <text>] --out <dir>
 //!   lamelle-codecs-bench time --decoder <id> --dir <dir> --reps <n>     (one measurement, in a child)
 //!   lamelle-codecs-bench external <id> -reps <n> <files> | -fnv <files>  (an external decoder)
+//!   lamelle-codecs-bench wide --corpus <name>=<dir> ... [--rounds 7] [--reps 5]
+//!                             (images of more than 8 bits, against libjpeg-turbo: `wide.rs`)
 //!
 //! All files of a corpus are in memory. A measurement is a child process: two warm-up passes over
 //! the corpus, then `reps` timed passes, the median kept, and the child's peak memory. The parent
@@ -461,6 +463,34 @@ fn external(args: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
+/// The rows of `wide.rs`, one line of JSON each, on stdout.
+#[cfg(not(target_family = "wasm"))]
+fn wide(args: &[String]) -> Result<(), Error> {
+    let rounds: usize = arg(args, "--rounds")
+        .unwrap_or_else(|| "7".into())
+        .parse()?;
+    let reps: usize = arg(args, "--reps").unwrap_or_else(|| "5".into()).parse()?;
+    for corpus in args_of(args, "--corpus") {
+        let (name, dir) = corpus.split_once('=').ok_or("--corpus <name>=<dir>")?;
+        let (mut times, mpix, tiles) = lamelle_codecs_bench::wide::run(dir.as_ref(), rounds, reps)?;
+        let turbo_ms = median(&mut times[1].clone());
+        for (id, times) in lamelle_codecs_bench::wide::DECODERS.iter().zip(&mut times) {
+            let rounds_ms = times
+                .iter()
+                .map(|it| format!("{it:.3}"))
+                .collect::<Vec<_>>();
+            let ms = median(times);
+            println!(
+                r#"{{"lib":"{id}","decoder":"{id}","slide":"{name}","scenario":"rgb16","tiles":{tiles},"mpix":{mpix:.3},"corpus_ms":{ms:.3},"mpx_per_s":{:.1},"x_vs_libjpeg_turbo":{:.3},"rounds_ms":[{}],"pixels":"identical"}}"#,
+                mpix / ms * 1e3,
+                turbo_ms / ms,
+                rounds_ms.join(",")
+            );
+        }
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let result = match args.get(1).map(String::as_str) {
@@ -468,6 +498,8 @@ fn main() -> ExitCode {
         Some("external") => external(&args).map(|()| true),
         #[cfg(not(target_family = "wasm"))]
         Some("run") => run(&args),
+        #[cfg(not(target_family = "wasm"))]
+        Some("wide") => wide(&args).map(|()| true),
         _ => Err("usage: lamelle-codecs-bench run|time ... (see bench/README.md)".into()),
     };
     match result {
