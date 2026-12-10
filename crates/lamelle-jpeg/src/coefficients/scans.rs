@@ -257,6 +257,7 @@ impl FrameDecoder<'_> {
 
         let Segments { input, tables, .. } = &mut self.segments;
         let mut restarts = Restarts::new(tables.restart_interval.into());
+        let has_restarts = tables.restart_interval != 0;
         let step_tables = if self.frame.is_arithmetic {
             None
         } else {
@@ -267,7 +268,7 @@ impl FrameDecoder<'_> {
         let (mut huffman, mut arithmetic);
         let decoder: &mut dyn EntropyDecoder = if let Some(tables) = step_tables {
             let tables = tables.by_component()?;
-            huffman = Sequential::new(window, tables, slots.as_slice(), regions.len);
+            huffman = Sequential::new(window, tables, slots.as_slice(), regions.len, has_restarts);
             &mut huffman
         } else {
             arithmetic = Arithmetic::new(window, tables, scan, &mut []);
