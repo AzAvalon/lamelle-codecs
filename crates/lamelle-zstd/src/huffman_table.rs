@@ -102,19 +102,20 @@ impl HuffmanTable {
         true
     }
 
-    /// Whether lookups are so cheap that more lanes pay.
-    fn can_split() -> bool {
+    /// What a table of pairs saves and costs here: symbols per byte of codes (in sixteenths) that
+    /// a single lookup handles anyway, and the cost of a row.
+    fn pair_costs() -> (usize, usize) {
         #[cfg(feature = "simd")]
-        return crate::simd::can_split();
+        return crate::simd::pair_costs();
         #[cfg(not(feature = "simd"))]
-        false
+        (22, 2)
     }
 
     /// Adds the table of pairs if it pays for `count` symbols in `len` bytes.
     #[inline]
     pub(crate) fn add_pairs(&mut self, count: usize, len: usize) {
         let log = (2 * self.log).min(QUICK_LOG);
-        let (per_byte, per_row) = if Self::can_split() { (25, 11) } else { (22, 2) };
+        let (per_byte, per_row) = Self::pair_costs();
         if (1..=log).contains(&self.log)
             && count.saturating_sub(len * per_byte / 16) > 300 + (per_row << log) / 4
         {
