@@ -126,9 +126,12 @@ asan:
 		cargo +$(NIGHTLY) nextest run $(PKGS) --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
-## The same under MemorySanitizer: reads of uninitialised memory (no C code to instrument).
+## The same under MemorySanitizer: reads of uninitialised memory. The C code of the tests (libzstd,
+## lamelle-zstd's reference) is instrumented too (clang): what it writes counts as initialised.
+MSAN_CFLAGS = -fsanitize=memory -fsanitize-memory-track-origins
 msan:
 	LAMELLE_TEST_REDUCED=1 RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+		CC_$(subst -,_,$(HOST))=clang CFLAGS_$(subst -,_,$(HOST))="$(MSAN_CFLAGS)" \
 		cargo +$(NIGHTLY) nextest run --profile msan $(PKGS) --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
