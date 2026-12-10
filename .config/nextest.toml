@@ -3,3 +3,8 @@
 # a test still running after a minute is reported, and killed after five: a hang fails the run
 # instead of blocking it
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# MemorySanitizer (make msan): an unoptimised build with origin tracking, ~50x slower; the
+# heaviest tests take 2 to 5 minutes on a GitHub runner
+[profile.msan]
+slow-timeout = { period = "60s", terminate-after = 15 }

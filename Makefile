@@ -106,7 +106,7 @@ asan:
 ## The same under MemorySanitizer: reads of uninitialised memory (no C code to instrument).
 msan:
 	RUSTFLAGS="-Zsanitizer=memory -Zsanitizer-memory-track-origins" CARGO_PROFILE_DEV_DEBUG=line-tables-only \
-		cargo +$(NIGHTLY) nextest run -p lamelle-jpeg --all-features --no-fail-fast \
+		cargo +$(NIGHTLY) nextest run --profile msan -p lamelle-jpeg --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
 ## Miri (nightly) on the unit tests, the vector kernels' included (Miri runs SSE2 and AVX2
