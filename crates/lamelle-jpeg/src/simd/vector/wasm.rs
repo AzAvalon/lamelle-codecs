@@ -23,6 +23,10 @@ impl Simd<1> for Wasm {
         i32x4_splat(value)
     }
     #[inline(always)]
+    fn i32x4(self, [a, b, c, d]: [i32; 4]) -> v128 {
+        i32x4(a, b, c, d)
+    }
+    #[inline(always)]
     fn add16(self, a: v128, b: v128) -> v128 {
         i16x8_add(a, b)
     }
@@ -45,18 +49,6 @@ impl Simd<1> for Wasm {
     #[inline(always)]
     fn madd(self, a: v128, b: v128) -> v128 {
         i32x4_dot_i16x8(a, b)
-    }
-    #[inline(always)]
-    fn shl16<const N: i32>(self, a: v128) -> v128 {
-        i16x8_shl(a, N.cast_unsigned())
-    }
-    #[inline(always)]
-    fn pack16_signed(self, a: v128, b: v128) -> v128 {
-        i8x16_narrow_i16x8(a, b)
-    }
-    #[inline(always)]
-    fn xor(self, a: v128, b: v128) -> v128 {
-        v128_xor(a, b)
     }
     #[inline(always)]
     fn shr16<const N: i32>(self, a: v128) -> v128 {

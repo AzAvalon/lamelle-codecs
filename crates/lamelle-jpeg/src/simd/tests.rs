@@ -1,6 +1,6 @@
 //! Every kernel of every instruction set the processor has gives the bytes of the scalar code.
 
-use super::idct::{islow, reduced4};
+use super::idct::{WEIGHTS_2, WEIGHTS_4, WEIGHTS_8, transform};
 use super::vector::Simd;
 use crate::coefficients::block::Block;
 use crate::color::ycc::ycc_to_rgb;
@@ -12,8 +12,7 @@ fn blocks() -> Vec<Block> {
     let mut random = Random(0x9E37_79B9);
     let mut blocks = Vec::new();
     for limit in [16, 256, 1024, 2047, 8191, i16::MAX] {
-        let count = if cfg!(miri) { 2 } else { 4000 };
-        blocks.extend((0..count).map(|_| random.block(limit)));
+        blocks.extend((0..4000).map(|_| random.block(limit)));
     }
     for value in [i16::MIN, -1, 1, i16::MAX] {
         blocks.push(Block([value; 64]));
@@ -68,10 +67,6 @@ fn check_colour<S: Simd<L>, const L: usize>(s: S) {
     for (cb, cr) in [(0u8, 0u8), (255, 255), (0, 255), (128, 128), (90, 200)] {
         triples.extend((0..=255u8).map(|y| [y, cb, cr]));
     }
-    // Miri runs a sample.
-    if cfg!(miri) {
-        triples = triples.into_iter().step_by(4099).collect();
-    }
     // A width that is not a whole number of steps: the kernel leaves the rest.
     let triples = &triples[..triples.len() - 7];
     let [y, cb, cr] = [0, 1, 2].map(|i| triples.iter().map(|it| it[i]).collect::<Vec<_>>());
@@ -103,12 +98,7 @@ fn check_colour<S: Simd<L>, const L: usize>(s: S) {
 #[inline(always)]
 fn check_upsampling<S: Simd<L>, const L: usize>(s: S) {
     let mut random = Random(0xDEAD_BEEF);
-    let widths: &[usize] = if cfg!(miri) {
-        &[33, 64]
-    } else {
-        &[16, 31, 32, 64, 100, 257]
-    };
-    for &width in widths {
+    for width in [16, 31, 32, 64, 100, 257] {
         let mut row = |len: usize| (0..len).map(|_| random.next() as u8).collect::<Vec<u8>>();
         // One sample before, and room after, as the planes have.
         let (near, far) = (row(width + 40), row(width + 40));
@@ -156,29 +146,42 @@ fn check<S: Simd<L>, const L: usize>(s: S) {
     for quant in &quants() {
         for chunk in blocks().as_chunks::<L>().0 {
             let refs: [&Block; L] = chunk.each_ref();
-            let zero_rows = |rows: &[usize], block: &&Block| {
-                rows.iter()
-                    .all(|&r| block.0[8 * r..8 * r + 8].iter().all(|&it| it == 0))
+            let mut results = vec![
+                (
+                    8,
+                    transform::<S, L, 4, 11, 18, false>(s, &WEIGHTS_8, refs, quant),
+                ),
+                (
+                    4,
+                    transform::<S, L, 2, 12, 19, false>(s, &WEIGHTS_4, refs, quant),
+                ),
+                (
+                    2,
+                    transform::<S, L, 1, 13, 20, false>(s, &WEIGHTS_2, refs, quant),
+                ),
+            ];
+            let is_quarter = |block: &&Block| {
+                block
+                    .0
+                    .iter()
+                    .enumerate()
+                    .all(|(k, &it)| it == 0 || (k / 8 < 4 && k % 8 < 4))
             };
-            // each variant on the blocks it is for, as the dispatch picks it (and libjpeg-turbo)
-            let mut results = Vec::new();
-            for (size, rows) in [
-                (8, &[1, 2, 3, 4, 5, 6, 7][..]),
-                (4, &[1, 2, 3, 5, 6, 7][..]),
-            ] {
-                let shortcut = refs.map(|it| zero_rows(rows, &it));
-                let variant = match (
-                    size,
-                    shortcut.iter().all(|&it| it),
-                    shortcut.iter().any(|&it| it),
-                ) {
-                    (8, true, _) => islow::<S, L, true>(s, refs, quant),
-                    (8, _, false) => islow::<S, L, false>(s, refs, quant),
-                    (4, true, _) => reduced4::<S, L, true>(s, refs, quant),
-                    (4, _, false) => reduced4::<S, L, false>(s, refs, quant),
-                    _ => continue,
-                };
-                results.push((size, variant));
+            if refs.iter().all(is_quarter) {
+                results.extend([
+                    (
+                        8,
+                        transform::<S, L, 4, 11, 18, true>(s, &WEIGHTS_8, refs, quant),
+                    ),
+                    (
+                        4,
+                        transform::<S, L, 2, 12, 19, true>(s, &WEIGHTS_4, refs, quant),
+                    ),
+                    (
+                        2,
+                        transform::<S, L, 1, 13, 20, true>(s, &WEIGHTS_2, refs, quant),
+                    ),
+                ]);
             }
             for (size, samples) in results {
                 for (block, samples) in chunk.iter().zip(samples) {

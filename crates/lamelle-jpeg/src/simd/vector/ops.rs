@@ -6,6 +6,8 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn zero(self) -> Self::V;
     fn splat_i16(self, value: i16) -> Self::V;
     fn splat_i32(self, value: i32) -> Self::V;
+    /// The same four 32-bit lanes in each part.
+    fn i32x4(self, lanes: [i32; 4]) -> Self::V;
     /// `first` in the even 16-bit lanes, `second` in the odd ones: the weights of [`Self::madd`].
     fn pair(self, first: i16, second: i16) -> Self::V {
         let low = i32::from(first.cast_unsigned());
@@ -20,17 +22,12 @@ pub(crate) trait Simd<const L: usize>: Copy {
     fn sub32(self, a: Self::V, b: Self::V) -> Self::V;
     /// 32-bit lane `i`: `a[2i] * b[2i] + a[2i + 1] * b[2i + 1]` of the 16-bit lanes, wrapping.
     fn madd(self, a: Self::V, b: Self::V) -> Self::V;
-    /// Shift left of the 16-bit lanes, wrapping.
-    fn shl16<const N: i32>(self, a: Self::V) -> Self::V;
     /// Arithmetic shift right of the 16-bit lanes.
     fn shr16<const N: i32>(self, a: Self::V) -> Self::V;
     /// Arithmetic shift right of the 32-bit lanes.
     fn shr32<const N: i32>(self, a: Self::V) -> Self::V;
     /// The 32-bit lanes of `a`, then those of `b`, saturated to 16 bits.
     fn pack32(self, a: Self::V, b: Self::V) -> Self::V;
-    /// The 16-bit lanes of `a`, then those of `b`, saturated to signed 8 bits.
-    fn pack16_signed(self, a: Self::V, b: Self::V) -> Self::V;
-    fn xor(self, a: Self::V, b: Self::V) -> Self::V;
     /// The 16-bit lanes of `a`, then those of `b`, saturated to unsigned 8 bits.
     fn pack16(self, a: Self::V, b: Self::V) -> Self::V;
     /// Interleaves the low halves of `a` and `b`, by lanes of 8, 16, 32 or 64 bits.

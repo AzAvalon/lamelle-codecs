@@ -28,6 +28,11 @@ impl Simd<1> for Sse2 {
         unsafe { _mm_set1_epi32(value) }
     }
     #[inline(always)]
+    fn i32x4(self, [a, b, c, d]: [i32; 4]) -> __m128i {
+        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
+        unsafe { _mm_setr_epi32(a, b, c, d) }
+    }
+    #[inline(always)]
     fn add16(self, a: __m128i, b: __m128i) -> __m128i {
         // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
         unsafe { _mm_add_epi16(a, b) }
@@ -56,21 +61,6 @@ impl Simd<1> for Sse2 {
     fn madd(self, a: __m128i, b: __m128i) -> __m128i {
         // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
         unsafe { _mm_madd_epi16(a, b) }
-    }
-    #[inline(always)]
-    fn shl16<const N: i32>(self, a: __m128i) -> __m128i {
-        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
-        unsafe { _mm_slli_epi16::<N>(a) }
-    }
-    #[inline(always)]
-    fn pack16_signed(self, a: __m128i, b: __m128i) -> __m128i {
-        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
-        unsafe { _mm_packs_epi16(a, b) }
-    }
-    #[inline(always)]
-    fn xor(self, a: __m128i, b: __m128i) -> __m128i {
-        // SAFETY: SSE2 is part of the target (`cfg(target_feature = "sse2")` on this module).
-        unsafe { _mm_xor_si128(a, b) }
     }
     #[inline(always)]
     fn shr16<const N: i32>(self, a: __m128i) -> __m128i {
