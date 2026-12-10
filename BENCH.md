@@ -1,10 +1,12 @@
 # Benchmarks
 
 How fast lamelle-jpeg decodes slide tiles, against libjpeg-turbo, zune-jpeg, petunia-jpeg and
-Bun's JPEG decoder. lamelle-jpeg is not released yet: the run measured commit 98bdc3f.
+Bun's JPEG decoder. lamelle-jpeg is not released yet: the native runs measured commit 98bdc3f,
+the WebAssembly run commit 88fbc60.
 
-The full table, one line per measured cell, is
-[bench/results/98bdc3f/cells.tsv](bench/results/98bdc3f/cells.tsv). These numbers come from one
+The full tables, one line per measured cell, are
+[bench/results/98bdc3f/cells.tsv](bench/results/98bdc3f/cells.tsv) (native) and
+[bench/results/88fbc60-wasm/cells.tsv](bench/results/88fbc60-wasm/cells.tsv) (WebAssembly). These numbers come from one
 run on dedicated AWS machines and are the reference this page keeps: GitHub's shared runners,
 where the benchmark runs on every push to develop ([bench/README.md](bench/README.md)), are
 noisier and are never compared with them. Their results stay in each run's job summary and
@@ -14,10 +16,10 @@ artifacts, and on the benchmark site.
 
 - **Machines:** x86-64 on an AWS m6a.2xlarge (AMD EPYC 7R13), arm64 on an AWS m7g.2xlarge
   (Graviton3). One test pod per machine, with nothing else running in it. WebAssembly ran under
-  Node.js 20.19.2 on the x86-64 machine.
+  Node.js 24.23.0 on the x86-64 machine.
 - **Build:** release profile, Rust 1.99.0, with the repository's flags (`.cargo/config.toml`):
   `target-cpu=x86-64-v3` on x86-64, the Graviton2 features on arm64. WebAssembly is
-  wasm32-wasip1, built with and without simd128.
+  wasm32-wasip1, built with simd128, with simd128 and relaxed-simd, and with neither.
 - **Decoders:** lamelle-jpeg, which picks its vector kernels at run time, and the same capped at
   its scalar code. libjpeg-turbo 3.2.1 through the turbojpeg crate (1.5.1), which is how lamelle
   uses it today, and the same libjpeg-turbo built as a C library (CMake Release) and called from
@@ -68,19 +70,21 @@ data).
 | gray | 1932 (x2.01) | 652 (x0.68) | 963 (x1.00) | 975 (x1.01) | 1338 (x1.39) | 1805 (x1.87) | 1387 (x1.44) |
 | progressive | 666 (x2.77) | 226 (x0.94) | 240 (x1.00) | 239 (x1.00) | 278 (x1.16) | 359 (x1.50) | 618 (x2.57) |
 
-### WebAssembly (Node.js on the x86-64 machine)
+### WebAssembly (Node.js 24 on the x86-64 machine)
 
-libjpeg-turbo does not run here, so there is no ratio.
+libjpeg-turbo does not run here, so there is no ratio. The relaxed-simd build differs in one
+instruction (the colour conversion's Q15 multiply), on inputs where every host gives the same
+result, so its pixels are those of the other builds.
 
-| Corpus | lamelle-jpeg, simd128 | lamelle-jpeg, scalar | zune-jpeg | petunia-jpeg |
-|---|---:|---:|---:|---:|
-| svs | 273 | 79 | 148 | 216 |
-| philips | 386 | 117 | 307 | 400 |
-| ndpi | 272 | 65 | 154 | 186 |
-| bif | 241 | 63 | 136 | 174 |
-| rgb | 383 | 128 | 238 | 322 |
-| gray | 839 | 339 | 562 | 782 |
-| progressive | 334 | 112 | 128 | 219 |
+| Corpus | lamelle-jpeg, simd128 | lamelle-jpeg, relaxed-simd | lamelle-jpeg, scalar | zune-jpeg | petunia-jpeg |
+|---|---:|---:|---:|---:|---:|
+| svs | 302 | 306 | 89 | 164 | 219 |
+| philips | 504 | 517 | 126 | 323 | 400 |
+| ndpi | 317 | 322 | 75 | 164 | 189 |
+| bif | 285 | 292 | 71 | 144 | 175 |
+| rgb | 434 | 438 | 147 | 256 | 330 |
+| gray | 971 | 975 | 401 | 643 | 806 |
+| progressive | 412 | 427 | 120 | 145 | 213 |
 
 ## More than 8 bits
 
