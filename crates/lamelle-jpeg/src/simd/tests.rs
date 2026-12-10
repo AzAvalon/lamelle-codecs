@@ -376,7 +376,12 @@ fn check_12<S: Simd<L>, const L: usize>(s: S) {
         coefficients.all(|(k, &it)| it == 0 || (k / 8 < 4 && k % 8 < 4))
     };
     for quant in &quants_12() {
-        for chunk in sparse_blocks().as_chunks::<L>().0.iter().step_by(3) {
+        for chunk in sparse_blocks()
+            .as_chunks::<L>()
+            .0
+            .iter()
+            .step_by(if cfg!(miri) { 97 } else { 3 })
+        {
             let refs: [&Block; L] = chunk.each_ref();
             let fits = refs.iter().all(|block| fits_in_16_bits(block, quant));
             let mut results = vec![super::idct12::transform::<S, L, false>(s, refs, quant)];
@@ -401,7 +406,7 @@ fn check_12<S: Simd<L>, const L: usize>(s: S) {
 fn dispatched_12_bit_transform_is_the_scalar_code() {
     let blocks = sparse_blocks();
     for quant in &quants_12() {
-        for row in blocks.chunks(37) {
+        for row in blocks.chunks(37).step_by(if cfg!(miri) { 41 } else { 1 }) {
             let stride = 8 * row.len() + 3;
             let mut expected = vec![0; stride * 8];
             inverse_transform_12(row, quant, 8, &mut expected, stride).unwrap();
@@ -430,7 +435,7 @@ fn check_wide<S: Simd<L>, const L: usize>(s: S) {
     use crate::options::PixelFormat;
     let mut random = Random(0x0C0F_FEE5);
     for len in [0, 7, 8, 16, 17, 33, 100, 257] {
-        for _ in 0..20 {
+        for _ in 0..if cfg!(miri) { 1 } else { 20 } {
             let [a, b, c] = [(); 3].map(|()| wide_rows(&mut random, len + 2, 4095));
             for (channels, format) in [(3, PixelFormat::Rgb), (4, PixelFormat::Rgba)] {
                 let mut expected = vec![0; channels * len];
