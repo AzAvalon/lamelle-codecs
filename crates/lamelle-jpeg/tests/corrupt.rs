@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::{decode, synthetic_files};
-use lamelle_jpeg::{Decoder, PixelFormat};
+use common::{decode, decode_with, synthetic_files};
+use lamelle_jpeg::{DecodeOptions, Decoder, PixelFormat};
 
 #[test]
 fn truncated_files_do_not_panic() {
@@ -14,6 +14,8 @@ fn truncated_files_do_not_panic() {
         let step = (data.len() / if cfg!(debug_assertions) { 40 } else { 300 }).max(1);
         for len in (0..data.len()).step_by(step) {
             let _ = decode(&mut decoder, &data[..len], PixelFormat::Rgb, 8);
+            let lenient = DecodeOptions::new(PixelFormat::Rgb).with_strict(false);
+            let _ = decode_with(&mut decoder, &data[..len], &lenient);
         }
     }
 }
@@ -34,6 +36,10 @@ fn flipped_bytes_do_not_panic() {
             }
             for (format, eighths) in [(PixelFormat::Rgb, 8), (PixelFormat::Gray, 3)] {
                 let _ = decode(&mut decoder, &damaged, format, eighths);
+                let lenient = DecodeOptions::new(format)
+                    .with_scale(eighths)
+                    .with_strict(false);
+                let _ = decode_with(&mut decoder, &damaged, &lenient);
             }
         }
     }

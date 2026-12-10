@@ -24,6 +24,19 @@ pub enum Error {
     InvalidBufferSize,
     /// Memory was refused.
     OutOfMemory,
+    /// The scan data ends before the image does (strict decoding).
+    TruncatedData,
+    /// The scan data holds a code that its table lacks, or a wrong restart marker (strict
+    /// decoding).
+    CorruptData,
+    /// The frame is larger than the caller said it may be ([`crate::DecodeOptions::with_max_frame`]).
+    FrameTooLarge,
+    /// Decoding would take more pixels or memory than [`crate::Limits`] allow.
+    LimitExceeded,
+    /// The image has more than 8 bits a sample and needs
+    /// [`crate::Decoder::decode_into_u16`], or 8 bits at most and needs
+    /// [`crate::Decoder::decode_into`].
+    WrongSampleType,
     /// For what the types allow and the code rules out.
     Internal,
 }
@@ -47,6 +60,11 @@ impl fmt::Display for Error {
             Self::InvalidSize => "invalid image size",
             Self::InvalidBufferSize => "invalid buffer size",
             Self::OutOfMemory => "out of memory",
+            Self::TruncatedData => "scan data ends early",
+            Self::CorruptData => "corrupt scan data",
+            Self::FrameTooLarge => "frame larger than expected",
+            Self::LimitExceeded => "image over the decoding limits",
+            Self::WrongSampleType => "image of another sample size",
             Self::Internal => "internal error",
         })
     }

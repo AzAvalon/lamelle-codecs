@@ -49,6 +49,12 @@ impl Step {
         last_mask: 0,
     };
 
+    /// A single step of [`Code::is_no_code`].
+    #[inline(always)]
+    fn is_no_code(&self) -> bool {
+        self.length == 17 && self.last_mask == 0 && self.first_advance == self.advance
+    }
+
     /// ZRL writes a zero after 15 others. EOB writes a zero where the next coefficient would go.
     #[inline(always)]
     fn single(code: Code) -> Self {
@@ -366,6 +372,7 @@ impl EntropyDecoder for Sequential<'_, '_> {
             }
             cold_path();
             let step = cursor.table.slow(bits.peek(), cursor.k);
+            window.is_corrupt |= step.is_no_code();
             cursor.advance(&step, plan, blocks, &mut bits);
             // A no-op that lets the compiler drop a mask from each step.
             cursor.k %= 64;
@@ -393,5 +400,9 @@ impl EntropyDecoder for Sequential<'_, '_> {
 
     fn is_over(&self) -> bool {
         self.window.is_over(self.bits)
+    }
+
+    fn is_corrupt(&self) -> bool {
+        self.window.is_corrupt
     }
 }

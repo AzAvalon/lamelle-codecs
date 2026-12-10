@@ -33,6 +33,16 @@ pub fn decode(
     format: PixelFormat,
     eighths: u8,
 ) -> Result<Vec<u8>> {
+    decode_with(
+        decoder,
+        data,
+        &DecodeOptions::new(format).with_scale(eighths),
+    )
+}
+
+/// The same with any options.
+pub fn decode_with(decoder: &mut Decoder, data: &[u8], options: &DecodeOptions) -> Result<Vec<u8>> {
+    let (format, eighths) = (options.format, options.scale_eighths);
     let (width, height) = decoder.read_header(data)?.scaled_size(eighths);
     // A damaged header can claim 65500 by 65500: the tests skip what is not a test file.
     if u64::from(width) * u64::from(height) > 1 << 24 {
@@ -40,13 +50,62 @@ pub fn decode(
     }
     let row = width as usize * format.bytes_per_pixel();
     let mut out = vec![0; row * height as usize];
-    decoder.decode_into(
-        data,
-        &DecodeOptions::new(format).with_scale(eighths),
-        &mut out,
-        row,
-    )?;
+    decoder.decode_into(data, options, &mut out, row)?;
     Ok(out)
+}
+
+/// The segments of a file: the header up to its first scan's data, then the entropy-coded data
+/// of each restart interval, each with the marker that ends it.
+pub fn restart_segments(data: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
+    let mut at = 2;
+    while data[at + 1] != 0xDA {
+        at += 2 + usize::from(u16::from_be_bytes([data[at + 2], data[at + 3]]));
+    }
+    let start = at + 2 + usize::from(u16::from_be_bytes([data[at + 2], data[at + 3]]));
+    let (mut segments, mut from) = (Vec::new(), start);
+    let mut i = start;
+    while i + 1 < data.len() {
+        if data[i] == 0xFF && (data[i + 1] == 0xD9 || (0xD0..=0xD7).contains(&data[i + 1])) {
+            segments.push(data[from..i + 2].to_vec());
+            from = i + 2;
+            if data[i + 1] == 0xD9 {
+                break;
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    (data[..start].to_vec(), segments)
+}
+
+/// The frame size of a header, as `restart.rs` of lamelle patches it: the SOF segment's height
+/// and width.
+pub fn patch_frame_size(header: &mut [u8], width: u16, height: u16) {
+    let mut at = 2;
+    while !matches!(header[at + 1], 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+        at += 2 + usize::from(u16::from_be_bytes([header[at + 2], header[at + 3]]));
+    }
+    header[at + 5..at + 7].copy_from_slice(&height.to_be_bytes());
+    header[at + 7..at + 9].copy_from_slice(&width.to_be_bytes());
+}
+
+/// A stream of `header` and `segments` as one frame of `width` x `height`, the segment ends
+/// renumbered RST0, RST1... and the last one EOI, as lamelle's `restart.rs` builds it.
+pub fn restart_block(header: &[u8], segments: &[&[u8]], width: u16, height: u16) -> Vec<u8> {
+    let mut stream = header.to_vec();
+    patch_frame_size(&mut stream, width, height);
+    for (nth, segment) in segments.iter().enumerate() {
+        let (data, _) = segment.split_at(segment.len() - 2);
+        stream.extend_from_slice(data);
+        let marker = if nth + 1 == segments.len() {
+            0xD9
+        } else {
+            0xD0 + (nth % 8) as u8
+        };
+        stream.extend_from_slice(&[0xFF, marker]);
+    }
+    stream
 }
 
 pub fn fnv1a64(bytes: &[u8]) -> u64 {

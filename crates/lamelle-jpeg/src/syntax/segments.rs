@@ -274,6 +274,11 @@ impl<'a> Segments<'a> {
     }
 
     /// By the segments read so far (`default_decompress_parms()`), unless `transform` says.
+    /// Whether a JFIF marker came before the frame, and the transform of an Adobe marker.
+    pub(crate) fn color_markers(&self) -> (bool, Option<u8>) {
+        (self.has_jfif, self.adobe_transform)
+    }
+
     pub(crate) fn color_space(&self, frame: &Frame, transform: ColorTransform) -> ColorSpace {
         match (frame.components(), transform) {
             ([_, _, _], ColorTransform::None) => return ColorSpace::Rgb,

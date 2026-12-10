@@ -8,7 +8,7 @@ use crate::entropy::lossless;
 use crate::entropy::progressive::{self, Progressive};
 use crate::entropy::scan::{EntropyDecoder, Layout, Region, Regions, Restarts};
 use crate::entropy::sequential::{BATCH_ROOM, Sequential, StepTables};
-use crate::output::{Output, Plane};
+use crate::output::{Output, Plane, Sample};
 use crate::slices::{batches, fill_up, wrapped, wrapped_mut};
 use crate::syntax::frame::{Frame, Grid, Process};
 use crate::syntax::scan_header::Scan;
@@ -24,7 +24,9 @@ const _: () = assert!(BATCH_LEN < BATCH_ROOM);
 /// the first tile of its size has been decoded.
 #[derive(Default)]
 pub(crate) struct Scratch {
-    pub(crate) planes: Vec<Plane>,
+    pub(crate) planes: Vec<Plane<u8>>,
+    /// The same for 16-bit samples.
+    pub(crate) wide_planes: Vec<Plane<u16>>,
     /// The batch that sequential scans decode into: zero, except while a scan runs.
     batch: Vec<Block>,
     /// Whether `batch` may hold coefficients of a scan that stopped on an error.
@@ -40,6 +42,8 @@ pub(crate) struct FrameDecoder<'a> {
     pub(crate) segments: Segments<'a>,
     pub(crate) frame: Frame,
     pub(crate) first_scan: Scan,
+    /// Corrupt or truncated scan data is an error.
+    pub(crate) strict: bool,
 }
 
 /// The position of a block in the image.
@@ -74,13 +78,13 @@ impl Coefficients {
 
     /// Smooths the blocks on the way if there is an `accuracy` to go by.
     #[inline(never)] // So that `smoothed` is not on the stack while the scans are decoded.
-    fn transform(
+    fn transform<S: Sample>(
         &self,
         frame: &Frame,
         quant: &QuantTables,
         accuracy: Option<&[Accuracy; MAX_COMPONENTS]>,
         last_strip_with_data: usize,
-        output: &mut Output<'_>,
+        output: &mut Output<'_, S>,
     ) -> Result<()> {
         let strips = frame.size_in_mcus().high;
         let mut smoothed = [block::ZERO; smoothing::BATCH_LEN];
@@ -123,12 +127,12 @@ impl Coefficients {
 }
 
 /// Where the blocks of a sequential scan go.
-enum Target<'a, 'o> {
-    Output(&'a mut Output<'o>, &'a QuantTables),
+enum Target<'a, 'o, S> {
+    Output(&'a mut Output<'o, S>, &'a QuantTables),
     Coefficients(&'a mut Coefficients),
 }
 
-impl Target<'_, '_> {
+impl<S: Sample> Target<'_, '_, S> {
     fn put(&mut self, blocks: &[Block], place: Place) -> Result<()> {
         match self {
             Self::Output(output, quant) => {
@@ -177,7 +181,11 @@ impl QuantTables {
 
 impl FrameDecoder<'_> {
     /// Decodes into `output`. The caller has checked that the frame is supported.
-    pub(crate) fn decode(mut self, output: &mut Output<'_>, scratch: &mut Scratch) -> Result<()> {
+    pub(crate) fn decode<S: Sample>(
+        mut self,
+        output: &mut Output<'_, S>,
+        scratch: &mut Scratch,
+    ) -> Result<()> {
         let is_lossless = self.frame.process == Process::Lossless;
         let is_only_scan = self.frame.process != Process::Progressive
             && self.first_scan.components().len() == self.frame.components().len();
@@ -197,13 +205,26 @@ impl FrameDecoder<'_> {
 
     // This and the next two are not inlined, so that only one at a time has its buffers on the stack.
     #[inline(never)]
-    fn decode_lossless(&mut self, output: &mut Output<'_>, is_only_scan: bool) -> Result<()> {
+    fn decode_lossless<S: Sample>(
+        &mut self,
+        output: &mut Output<'_, S>,
+        is_only_scan: bool,
+    ) -> Result<()> {
         let mut missing = (1 << self.frame.components().len()) - 1;
         let mut scan = self.first_scan;
         loop {
             let layout = Layout::new(&self.frame, &scan)?;
             let (segments, precision) = (&mut self.segments, self.frame.precision);
-            lossless::decode_scan(segments, precision, &scan, &layout, output, is_only_scan)?;
+            let strict = self.strict;
+            lossless::decode_scan(
+                segments,
+                precision,
+                &scan,
+                &layout,
+                output,
+                is_only_scan,
+                strict,
+            )?;
             if is_only_scan {
                 return Ok(());
             }
@@ -219,10 +240,10 @@ impl FrameDecoder<'_> {
     }
 
     #[inline(never)]
-    fn decode_sequential(
+    fn decode_sequential<S: Sample>(
         &mut self,
         scan: &Scan,
-        mut target: Target<'_, '_>,
+        mut target: Target<'_, '_, S>,
         batch_room: &mut Vec<Block>,
         step_tables: &mut StepTables,
     ) -> Result<()> {
@@ -262,6 +283,7 @@ impl FrameDecoder<'_> {
                     && !decoder.has_data()
                     && (decoder.is_over() || restarts.skip(count))
                 {
+                    decoder.check(self.strict)?;
                     continue;
                 }
                 let rows = || {
@@ -287,7 +309,13 @@ impl FrameDecoder<'_> {
                         }
                     }
                 }
-                decoder.decode_with_restarts(&mut restarts, blocks, slots.as_slice(), 0..count)?;
+                decoder.decode_with_restarts(
+                    &mut restarts,
+                    blocks,
+                    slots.as_slice(),
+                    0..count,
+                    self.strict,
+                )?;
                 for (row, place) in rows() {
                     target.put(blocks.get(row).ok_or(Error::Internal)?, place)?;
                 }
@@ -333,6 +361,7 @@ impl FrameDecoder<'_> {
                 &mut all.blocks,
                 slots.as_slice(),
                 mcus,
+                self.strict,
             )? {
                 last_row_with_data = mcu_row;
             } else if decoder.is_over() {
@@ -343,7 +372,11 @@ impl FrameDecoder<'_> {
         Ok(last_row_with_data / layout.rows_in_strip)
     }
 
-    fn decode_only_scan(&mut self, output: &mut Output<'_>, scratch: &mut Scratch) -> Result<()> {
+    fn decode_only_scan<S: Sample>(
+        &mut self,
+        output: &mut Output<'_, S>,
+        scratch: &mut Scratch,
+    ) -> Result<()> {
         let scan = self.first_scan;
         let mut quant = QuantTables::NONE;
         quant.latch(&self.frame, &scan, &self.segments.tables)?;
@@ -352,10 +385,10 @@ impl FrameDecoder<'_> {
     }
 
     /// [`Self::decode_sequential`] with the scratch batch, which it leaves zero unless it fails.
-    fn run_sequential(
+    fn run_sequential<S: Sample>(
         &mut self,
         scan: &Scan,
-        target: Target<'_, '_>,
+        target: Target<'_, '_, S>,
         scratch: &mut Scratch,
     ) -> Result<()> {
         if core::mem::replace(&mut scratch.batch_is_dirty, true) {
@@ -369,7 +402,11 @@ impl FrameDecoder<'_> {
         Ok(())
     }
 
-    fn decode_scans(&mut self, output: &mut Output<'_>, scratch: &mut Scratch) -> Result<()> {
+    fn decode_scans<S: Sample>(
+        &mut self,
+        output: &mut Output<'_, S>,
+        scratch: &mut Scratch,
+    ) -> Result<()> {
         let frame = self.frame;
         let mcus = frame.size_in_mcus();
         let components = frame.components().iter().enumerate();
@@ -387,9 +424,9 @@ impl FrameDecoder<'_> {
         result
     }
 
-    fn run_scans(
+    fn run_scans<S: Sample>(
         &mut self,
-        output: &mut Output<'_>,
+        output: &mut Output<'_, S>,
         scratch: &mut Scratch,
         all: &mut Coefficients,
     ) -> Result<()> {
@@ -404,7 +441,7 @@ impl FrameDecoder<'_> {
                 progress.add(&scan);
                 last_strip_with_data = self.decode_progressive(&scan, all)?;
             } else {
-                self.run_sequential(&scan, Target::Coefficients(all), scratch)?;
+                self.run_sequential(&scan, Target::<'_, '_, S>::Coefficients(all), scratch)?;
             }
             next = self.segments.next_scan(&frame)?;
         }

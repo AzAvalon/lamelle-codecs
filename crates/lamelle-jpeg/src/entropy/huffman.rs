@@ -124,6 +124,13 @@ impl Code {
         Self((code_length + u32::from(extra)) | (run as u32) << 8 | ((1 << extra) - 1) << 16)
     }
 
+    /// What [`Codes::search`] gives where no code matches: 17 bits, which no code with no extra
+    /// bits has.
+    #[inline(always)]
+    pub(crate) fn is_no_code(self) -> bool {
+        self.length() == 17 && self.mask() == 0
+    }
+
     /// Of the code and its extra bits: at most 32.
     #[inline(always)]
     pub(crate) fn length(self) -> u32 {

@@ -107,11 +107,17 @@ impl<'a> Input<'a> {
     }
 
     /// Takes restart marker `number`. A marker that belongs further on stays pending (`jpeg_resync_to_restart()`).
-    pub(crate) fn restart(&mut self, number: u8) {
+    /// Returns whether the next marker was the one expected (libjpeg warns otherwise).
+    pub(crate) fn restart(&mut self, number: u8) -> bool {
         // A shortcut, worth 3 % with a restart after each block.
         if self.marker.take_if(|it| *it == RST0 + number).is_some() {
-            return;
+            return true;
         }
+        let first = self.next_marker();
+        if first == RST0 + number {
+            return true;
+        }
+        self.marker = Some(first);
         self.marker = loop {
             let marker = self.next_marker();
             match marker {
@@ -126,5 +132,6 @@ impl<'a> Input<'a> {
                 _ => break Some(marker),
             }
         };
+        false
     }
 }

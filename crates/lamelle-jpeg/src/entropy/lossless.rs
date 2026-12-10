@@ -3,7 +3,7 @@
 use crate::entropy::bit_reader::Window;
 use crate::entropy::huffman::{Alphabet, DecodeTables, MAX_QUICK_LENGTH, QUICK_CODES_IN_REFILL};
 use crate::entropy::scan::{Layout, Region, Regions, Restarts};
-use crate::output::Output;
+use crate::output::{Output, Sample};
 use crate::slices::filled;
 use crate::syntax::scan_header::Scan;
 use crate::syntax::segments::Segments;
@@ -34,14 +34,27 @@ fn undifference(predictor: u8, differences: &[u16], row: &mut [u16]) {
 }
 
 /// Puts the samples into the planes of `output`. If `is_only_scan`, it also converts them.
-pub(crate) fn decode_scan(
+pub(crate) fn decode_scan<S: Sample>(
     Segments { input, tables, .. }: &mut Segments<'_>,
     precision: u8,
     scan: &Scan,
     layout: &Layout,
-    output: &mut Output,
+    output: &mut Output<'_, S>,
     is_only_scan: bool,
+    strict: bool,
 ) -> Result<()> {
+    // In strict decoding, data that ran out or is corrupt is an error (libjpeg warns).
+    let check = |window: &Window<'_, '_>, bits| {
+        if !strict {
+            Ok(())
+        } else if window.is_corrupt {
+            Err(Error::CorruptData)
+        } else if !window.has_data(bits) {
+            Err(Error::TruncatedData)
+        } else {
+            Ok(())
+        }
+    };
     let interval = usize::from(tables.restart_interval);
     if !interval.is_multiple_of(layout.mcus.wide) {
         return Err(Error::InvalidRestartInterval);
@@ -72,6 +85,7 @@ pub(crate) fn decode_scan(
     for mcu_row in 0..layout.mcus.high {
         let mut starts_over = mcu_row == 0;
         if let Some(number) = restarts.take_due() {
+            check(&window, bits)?;
             bits = window.restart(bits, number);
             starts_over = true;
         }
@@ -103,6 +117,7 @@ pub(crate) fn decode_scan(
                             0 => table.search(bits.peek()),
                             _ => quick,
                         };
+                        window.is_corrupt |= code.is_no_code();
                         code.value(code.take(&mut bits)) as u16
                     };
                 }
@@ -126,7 +141,7 @@ pub(crate) fn decode_scan(
                 }
                 let out = plane.rows_from_mut(mcu_row * part.v + y);
                 for (out, &sample) in out.iter_mut().zip(&*row) {
-                    *out = (sample << scan.al) as u8;
+                    *out = S::from_lossless(sample << scan.al);
                 }
             }
         }
@@ -134,5 +149,5 @@ pub(crate) fn decode_scan(
             output.finish_strip()?;
         }
     }
-    Ok(())
+    check(&window, bits)
 }

@@ -405,6 +405,7 @@ impl EntropyDecoder for Arithmetic<'_, '_> {
             _ => self.decode_mcus(&mut coder, blocks, slots, mcus),
         }?;
         self.coder = is_valid.then_some(coder);
+        self.window.is_corrupt |= !is_valid;
         Ok(true)
     }
 
@@ -424,5 +425,9 @@ impl EntropyDecoder for Arithmetic<'_, '_> {
 
     fn has_data(&self) -> bool {
         self.coder.is_some()
+    }
+
+    fn is_corrupt(&self) -> bool {
+        self.window.is_corrupt
     }
 }
