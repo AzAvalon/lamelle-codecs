@@ -1,0 +1,69 @@
+# `bench/`: lamelle-jpeg against other JPEG decoders
+
+This is a separate workspace crate (`lamelle-codecs-bench`, not published), so that the decoders
+build without the libraries they are compared with. It holds:
+
+- the benchmark (`lamelle-codecs-bench run`);
+- the pixel tests against libjpeg-turbo (`tests/parity.rs`, `make parity`);
+- the list of tile corpora (`corpus.tsv`);
+- the benchmark site and what builds it (`pages/` and `ci/`, copied from lamelle's).
+
+## The decoders
+
+| Id | What |
+|---|---|
+| `lamelle-jpeg` | this repository, vector kernels chosen at run time |
+| `lamelle-jpeg-scalar` | the same, capped at the scalar code (`LAMELLE_JPEG_SIMD=scalar`) |
+| `libjpeg-turbo` | libjpeg-turbo through the `turbojpeg` crate, as lamelle builds it (the reference of the pixels) |
+| `zune-jpeg` | zune-jpeg, lamelle's pure-Rust decoder today, with lamelle's options |
+| `petunia-jpeg` | petunia-jpeg (MPL-2.0; a dependency of this crate only) |
+
+Other builds (libjpeg-turbo's C library through a small C program, an earlier build of a
+decoder) join a run as external commands: `--external <id>=<command>`. A command takes
+`-reps <n> <files>` and prints `median_ms=<ms>` after two warm-up passes; with `-fnv <files>` it
+prints the FNV-1a 64 of each file's RGB pixels, which the run compares with libjpeg-turbo's.
+
+## How it measures
+
+- Every decoder decodes each corpus to RGB, into a buffer the caller owns, at full size.
+- All the files of a corpus are in memory. A measurement is a child process: two warm-up passes
+  over the corpus, then `--reps` timed passes; the child reports the median pass and its peak
+  resident memory.
+- A run makes `--rounds` rounds; in each round every decoder is measured once, in turn. The
+  result is the median of the rounds, with every round kept in `rounds_ms`.
+- Before timing, every decoder's pixels are compared with libjpeg-turbo's, tile by tile. A
+  difference of lamelle-jpeg fails the run; the others' differences are recorded (`pixels`).
+- `make bench` pins the run to one core (`taskset`).
+
+Results go to `--out`: `summary.json` (the rows the site reads, in lamelle's row format: `lib`,
+`slide` (the corpus), `scenario`, `variant`, and the metrics `ms_per_tile`, `mpx_per_s`,
+`x_vs_libjpeg_turbo`, `rss_peak_mib`) and `results.jsonl`.
+
+## Corpora
+
+`corpus.tsv` lists every file with its SHA-256, its size and the slide it was taken from. The
+files are in lamelle's slide bucket under `codecs/jpeg/` (`make pull-corpus` downloads and checks
+them), and come from slides of that bucket only:
+
+| Corpus | Tiles | From |
+|---|---|---|
+| `svs` | 300 | Aperio CMU-2.svs, level 0, 256 x 256, 4:4:4 |
+| `philips` | 100 | Philips-2.tiff, level 0, 512 x 512, 4:2:0 |
+| `ndpi` | 30 | Hamamatsu OS-1.ndpi, 32 restart intervals stacked, 4096 x 256 |
+| `bif` | 40 | Ventana bif0.bif, level 2, 1024 x 1360 |
+| `rgb` | 400 | the svs and philips tiles with an Adobe marker of transform 0 (RGB-coded) |
+| `gray` | 100 | the philips tiles, `jpegtran -grayscale` (lossless) |
+| `progressive` | 100 | the philips tiles, `jpegtran -progressive` (lossless) |
+
+## `make` targets
+
+| Target | What |
+|---|---|
+| `make pull-corpus` | downloads the corpora to `CORPUS_DIR` (default `target/corpus`) and checks them |
+| `make bench` | the run, on core `BENCH_CPU`, results in `BENCH_OUT` (default `target/bench`) |
+| `make bench-site` | the site of `BENCH_OUT` alone, in `target/site` |
+| `make bench-preview` | serves `target/site` on `PORT` (default 18767) |
+| `make parity` | the pixel tests, also on the directories of `LAMELLE_JPEG_CORPUS` |
+
+`.github/workflows/bench.yml` runs `make pull-corpus bench` on GitHub's Arm and x86-64 runners
+and publishes the site.
