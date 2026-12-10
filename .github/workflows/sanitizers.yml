@@ -52,6 +52,9 @@ jobs:
     with:
       test-id: msan
       container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
+      # MemorySanitizer disables ASLR (personality(ADDR_NO_RANDOMIZE)), which Docker's default
+      # seccomp profile denies
+      container-options: --security-opt seccomp=unconfined
       reports: false
       cache-key: msan
       # the instrumented build is too big to cache

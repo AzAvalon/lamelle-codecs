@@ -30,6 +30,12 @@ jobs:
           - test-baseline-cpu
           - test-32bit
           - check-targets
+        # the Rust targets the CI image lacks (it has wasm32-unknown-unknown and i686 only)
+        include:
+          - target: test-wasm
+            rustup-targets: wasm32-wasip1
+          - target: check-targets
+            rustup-targets: aarch64-unknown-linux-gnu aarch64-apple-darwin
     name: ${{ matrix.target }}
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
@@ -40,7 +46,7 @@ jobs:
       reports: false
       cache-key: ${{ matrix.target }}
       skip-save-cache-github: ${{ github.event_name == 'pull_request' }}
-      setup-cmd: "true"
+      setup-cmd: ${{ matrix.rustup-targets && format('rustup target add {0}', matrix.rustup-targets) || 'true' }}
       test-cmd: make ${{ matrix.target }}
       post-test-cmd: "true"
       github-client-id: ${{ vars.CI_APP_CLIENT_ID }}

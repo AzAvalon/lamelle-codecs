@@ -129,7 +129,7 @@ BENCH_OUT ?= $(CURDIR)/target/bench
 BENCH_WASM_OUT ?= $(CURDIR)/target/bench-wasm
 BENCH_ROUNDS ?= 7
 BENCH_REPS ?= 5
-BENCH_CORPORA ?= svs philips ndpi bif dense rgb gray
+BENCH_CORPORA ?= svs philips ndpi bif rgb gray progressive
 # one core: the second when there is one (the first takes the interrupts)
 BENCH_CPU ?= $(shell [ "$$(nproc)" -gt 1 ] && echo 1 || echo 0)
 
