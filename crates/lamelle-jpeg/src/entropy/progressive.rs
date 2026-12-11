@@ -15,7 +15,7 @@ use core::ops::Range;
 
 pub(crate) struct Progressive<'i, 'a> {
     scan: Scan,
-    tables: DecodeTables,
+    tables: &'i DecodeTables,
     /// For each block: bit `k` is set if AC coefficient `k`, in zigzag order, is not zero.
     nonzero: &'i mut [u64],
     predictions: [i32; MAX_COMPONENTS],
@@ -25,7 +25,12 @@ pub(crate) struct Progressive<'i, 'a> {
     bits: Bits,
 }
 
-pub(crate) fn tables_for(scan: &Scan, tables: &Tables) -> Result<DecodeTables> {
+/// Finds or builds the tables of `scan` in `decode_tables`.
+pub(crate) fn prepare_tables(
+    scan: &Scan,
+    tables: &Tables,
+    decode_tables: &mut DecodeTables,
+) -> Result<()> {
     let numbers = scan.components().iter().filter_map(|it| match scan.kind {
         ScanKind::DcFirst => Some(it.dc_table),
         ScanKind::DcRefine => None,
@@ -36,13 +41,13 @@ pub(crate) fn tables_for(scan: &Scan, tables: &Tables) -> Result<DecodeTables> {
         ScanKind::AcFirst => (&tables.ac, Alphabet::AcFirst { shift: scan.al }),
         _ => (&tables.ac, Alphabet::AcRefine),
     };
-    DecodeTables::new(numbers, specs, alphabet)
+    decode_tables.prepare(numbers, specs, alphabet)
 }
 
 impl<'i, 'a> Progressive<'i, 'a> {
     pub(crate) fn new(
         window: &'i mut Window<'i, 'a>,
-        tables: DecodeTables,
+        tables: &'i DecodeTables,
         scan: &Scan,
         nonzero: &'i mut [u64],
     ) -> Self {

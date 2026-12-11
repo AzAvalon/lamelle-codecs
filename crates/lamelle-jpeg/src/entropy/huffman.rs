@@ -1,7 +1,7 @@
 //! Huffman tables: the DHT form, and lookup tables for decoding.
 
 use crate::entropy::bit_reader::{BITS_IN_REFILL, Bits, Window};
-use crate::slices::{wrapped, wrapped_mut};
+use crate::slices::wrapped;
 use crate::{Error, MAX_COMPONENTS, Result};
 use core::hint::{cold_path, select_unpredictable};
 
@@ -78,7 +78,7 @@ pub(crate) static STANDARD_AC: [Spec; 2] = [
 ];
 
 /// What the symbols of a table mean.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Alphabet {
     Dc,
     Lossless,
@@ -353,38 +353,77 @@ impl DecodeTable {
     }
 }
 
-/// The tables that a scan names, each built once.
+/// The most tables kept from one scan, and one image, to the next: those of a progressive image
+/// (a few DC tables, and an AC table for each scan where an encoder optimized them).
+const KEPT: usize = 16;
+
+/// The tables that scans name, built once and kept across scans and images by specification and
+/// alphabet.
+#[derive(Default)]
 pub(crate) struct DecodeTables {
     tables: Vec<DecodeTable>,
+    keys: Vec<(Spec, Alphabet)>,
     by_component: [usize; MAX_COMPONENTS],
+    /// Whether the scan names a table.
+    is_set: bool,
 }
 
 impl DecodeTables {
-    /// `numbers` has the number of a table for each component of the scan.
-    pub(crate) fn new(
+    /// Finds or builds the tables of a scan. `numbers` has the number of a table for each
+    /// component of the scan.
+    pub(crate) fn prepare(
+        &mut self,
         numbers: impl Iterator<Item = u8>,
         specs: &[Option<Spec>; 4],
         alphabet: Alphabet,
-    ) -> Result<Self> {
-        let (mut tables, mut by_component) = (Vec::new(), [0; MAX_COMPONENTS]);
-        let mut by_number = [None; 4];
-        for (number, index) in numbers.map(usize::from).zip(&mut by_component) {
+    ) -> Result<()> {
+        let mut keys = [None; MAX_COMPONENTS];
+        for (number, key) in numbers.map(usize::from).zip(&mut keys) {
             let spec = specs.get(number).and_then(Option::as_ref);
-            let spec = spec.ok_or(Error::MissingTable)?;
-            *index = *wrapped_mut(&mut by_number, number).get_or_insert(tables.len());
-            if *index == tables.len() {
-                tables.try_reserve(1)?;
-                tables.push_mut(DecodeTable::NONE).fill(spec, alphabet)?;
-            }
+            *key = Some((*spec.ok_or(Error::MissingTable)?, alphabet));
         }
-        Ok(Self {
-            tables,
-            by_component,
-        })
+        // Room for every table of the scan, so that none is dropped while it is being set up.
+        let missing = keys
+            .iter()
+            .flatten()
+            .filter(|key| !self.keys.contains(key))
+            .count();
+        if self.keys.len() + missing > KEPT {
+            self.keys.clear();
+        }
+        self.is_set = false;
+        let mut first = None;
+        for (key, index) in keys.iter().zip(&mut self.by_component) {
+            *index = match key {
+                Some(key) => match self.keys.iter().position(|it| it == key) {
+                    Some(index) => index,
+                    None => {
+                        // Drops a table whose building failed.
+                        self.tables.truncate(self.keys.len());
+                        self.keys.try_reserve(1)?;
+                        self.tables.try_reserve(1)?;
+                        self.tables
+                            .push_mut(DecodeTable::NONE)
+                            .fill(&key.0, key.1)?;
+                        self.keys.push(*key);
+                        self.keys.len() - 1
+                    }
+                },
+                // Not in the scan: any table of it.
+                None => first.unwrap_or_default(),
+            };
+            first.get_or_insert(*index);
+        }
+        self.is_set = keys.first().is_some_and(Option::is_some);
+        Ok(())
     }
 
+    /// That of the first component of the scan.
     pub(crate) fn first(&self) -> Result<&DecodeTable> {
-        self.tables.first().ok_or(Error::Internal)
+        let index = self.by_component.first().filter(|_| self.is_set);
+        index
+            .and_then(|&index| self.tables.get(index))
+            .ok_or(Error::Internal)
     }
 
     /// For [`Slot::pick`](crate::entropy::scan::Slot::pick).

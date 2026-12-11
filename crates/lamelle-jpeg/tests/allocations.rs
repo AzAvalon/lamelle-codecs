@@ -31,9 +31,6 @@ static COUNTING: Counting = Counting;
 #[test]
 fn a_second_tile_allocates_nothing() {
     for (name, data) in synthetic_files() {
-        if name.contains("progressive") || name.contains("lossless") {
-            continue;
-        }
         let (tables, image) = split_tables(&data);
         let mut decoder = Decoder::new();
         decoder.set_tables(&tables).unwrap();
