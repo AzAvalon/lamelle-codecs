@@ -3,7 +3,8 @@
 use crate::error::{Error, Result};
 use crate::header::{Header, Parsed, SampleType, parse};
 use crate::native::{
-    CpuCapabilities, CpuDecodeWorkspace, decode_cpu_into_with_workspace, prepare_plan,
+    CpuCapabilities, CpuDecodeWorkspace, decode_cpu_into_with_workspace, prepare_output_format,
+    prepare_plan,
 };
 use crate::options::{DecodeOptions, PixelFormat, Scale};
 use crate::types::{
@@ -248,6 +249,8 @@ fn request_and_plan(
         request = request.with_region(region.into());
     }
     let plan = prepare_plan(data.len(), &parsed.codestream, &request)?;
+    // what the decode checks of the output, for `output_size` to refuse what it refuses
+    prepare_output_format(&parsed.codestream, &plan, &request)?;
     Ok((request, plan))
 }
 

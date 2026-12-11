@@ -114,11 +114,14 @@ pub fn read_header(data: &[u8]) -> Result<Header> {
 pub(crate) fn parse(data: &[u8]) -> Result<Parsed> {
     let codestream = parse_codestream(data)?;
     let info = image_info(&codestream)?;
-    let header = header_of(&info)?;
+    let header = header_of(&codestream, &info)?;
     Ok(Parsed { codestream, header })
 }
 
-fn header_of(info: &ImageInfo) -> Result<Header> {
+/// `OUTPUT_CLR_FMT` of RGB.
+const OUTPUT_RGB: u8 = 7;
+
+fn header_of(codestream: &ParsedCodestream, info: &ImageInfo) -> Result<Header> {
     let primary = &info.primary;
     let (color, channels) = match primary.color_format {
         ColorFormat::Luma => (ColorSpace::Gray, 1),
@@ -136,7 +139,16 @@ fn header_of(info: &ImageInfo) -> Result<Header> {
             u8::try_from(other.component_count().unwrap_or(0)).unwrap_or(u8::MAX),
         ),
     };
+    // OUTPUT_BITDEPTH RGB555 and RGB565, and BD10 of an RGB output (RGB101010), are packed
+    let packed = match primary.sample_format {
+        SampleFormat::Unsigned { bits: 5 | 6 } => true,
+        SampleFormat::Unsigned { bits: 10 } => {
+            codestream.headers.image.output_color_format == OUTPUT_RGB
+        }
+        _ => false,
+    };
     let (sample, bits) = match primary.sample_format {
+        SampleFormat::Unsigned { bits } if packed => (SampleType::Other, bits),
         SampleFormat::Unsigned { bits } if bits <= 8 => (SampleType::U8, bits),
         SampleFormat::Unsigned { bits } if bits <= 16 => (SampleType::U16, bits),
         SampleFormat::Bit1 => (SampleType::Other, 1),

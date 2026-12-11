@@ -22,7 +22,9 @@ pub(crate) mod tile_decode;
 pub(crate) use annex_a::{AnnexAImage, parse_annex_a};
 pub(crate) use codestream::{ParsedCodestream, parse_codestream};
 pub(crate) use cpu::CpuCapabilities;
-pub(crate) use decode::{CpuDecodeWorkspace, decode_cpu_into_with_workspace};
+pub(crate) use decode::{
+    CpuDecodeWorkspace, decode_cpu_into_with_workspace, prepare_output_format,
+};
 pub(crate) use error::NativeError;
 pub(crate) use header::{
     CodestreamHeader, ImagePlaneHeader, ParsedHeaders, parse_codestream_headers,
