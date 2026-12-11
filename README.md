@@ -1,8 +1,7 @@
 # lamelle-codecs
 
 [![CI](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/ci.yml)
-[![Sanitizers](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/sanitizers.yml/badge.svg?branch=develop)](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/sanitizers.yml)
-[![Fuzz](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/fuzz.yml/badge.svg?branch=develop)](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/fuzz.yml)
+[![Nightly](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/nightly.yml/badge.svg?branch=develop)](https://github.com/AzAvalon/lamelle-codecs/actions/workflows/nightly.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![MSRV](https://img.shields.io/badge/rustc-1.99%2B-orange.svg)](#support)
 

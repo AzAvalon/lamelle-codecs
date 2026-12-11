@@ -1,4 +1,4 @@
-# One flag per crate (coverage.yml uploads only the crates a pull request touches): a flag that
+# One flag per crate (ci.yml uploads only the crates a pull request touches): a flag that
 # gets no upload keeps its last coverage, so the total stays whole.
 flag_management:
   default_rules:

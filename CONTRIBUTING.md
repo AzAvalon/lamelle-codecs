@@ -7,7 +7,7 @@ welcome. Security issues: do not open a public issue, see [SECURITY.md](SECURITY
 
 - Rust: `rust-toolchain.toml` pins the stable version (rustup installs it on the first build).
 - [cargo-nextest](https://nexte.st) for the tests, and [cargo-hack](https://github.com/taiki-e/cargo-hack)
-  for `make hack`.
+  for `make hack`, [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) for `make audit`.
 - For the parity tests and the benchmark: `cmake` and `nasm`, which build libjpeg-turbo for the
   `turbojpeg` crate. libjpeg-turbo is a development dependency only: no C is built into the
   decoders.
@@ -20,6 +20,7 @@ what it does.
 
 ```sh
 make lint          # rustfmt, clippy on every feature set, rustdoc
+make static        # lint, hack and check-targets: the CI's static job
 make test          # unit, parity and golden tests, then the doc tests
 make pre-commit    # the commit hooks on the whole tree
 make lint-bench    # clippy on the bench crate
