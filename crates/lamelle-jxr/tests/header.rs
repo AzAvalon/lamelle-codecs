@@ -5,7 +5,7 @@ mod common;
 
 use common::goldens;
 use lamelle_jxr::{
-    ColorSpace, DecodeOptions, Decoder, Error, PixelFormat, SampleType, Scale, read_header,
+    Chroma, ColorSpace, DecodeOptions, Decoder, Error, PixelFormat, SampleType, Scale, read_header,
 };
 
 #[test]
@@ -36,9 +36,22 @@ fn headers_of_the_fixtures() {
         if name.contains("-o0") {
             assert_eq!(header.overlap, 0, "{name}");
         }
-        if name.contains("yonly") {
-            assert_eq!(header.color, ColorSpace::Gray, "{name}");
-        }
+        let gray = name.starts_with("gray");
+        let color = if gray {
+            ColorSpace::Gray
+        } else {
+            ColorSpace::Rgb
+        };
+        let coded = if gray || name.contains("yonly") {
+            ColorSpace::Gray
+        } else if name.contains("420") {
+            ColorSpace::Yuv(Chroma::Cs420)
+        } else if name.contains("422") {
+            ColorSpace::Yuv(Chroma::Cs422)
+        } else {
+            ColorSpace::Yuv(Chroma::Cs444)
+        };
+        assert_eq!((header.color, header.coded), (color, coded), "{name}");
         assert_eq!(header.scaled_size(Scale::Sixteenth), (4, 3), "{name}");
         assert_eq!(header.scaled_size(Scale::Quarter), (14, 10), "{name}");
     }
@@ -85,4 +98,34 @@ fn packed_rgb_is_another_sample_type() {
         decoder.decode_into_u16(&data, &options, &mut out, size.width as usize),
         Ok(size)
     );
+}
+
+/// The colour of an image is its output's (`OUTPUT_CLR_FMT`, the high four bits of byte 11 of
+/// the codestream), whatever the coding; what the decode refuses is `SampleType::Other`.
+#[test]
+fn color_is_that_of_the_output() {
+    let decoder = Decoder::new();
+    let options = DecodeOptions::default();
+    for (code, color, channels) in [
+        (0, ColorSpace::Gray, 1),
+        (1, ColorSpace::Yuv(Chroma::Cs420), 3),
+        (2, ColorSpace::Yuv(Chroma::Cs422), 3),
+        (3, ColorSpace::Yuv(Chroma::Cs444), 3),
+        (4, ColorSpace::Other, 4),
+    ] {
+        let mut data = with_bit_depth("bgr24-o2.jxr", 0);
+        data[11] = data[11] & 0x0f | code << 4;
+        let header = read_header(&data).unwrap();
+        assert_eq!(
+            (header.color, header.coded, header.channels),
+            (color, ColorSpace::Yuv(Chroma::Cs444), channels),
+            "{code}"
+        );
+        assert_eq!(header.sample, SampleType::Other, "{code}");
+        assert_eq!(
+            decoder.output_size(&data, &options),
+            Err(Error::Unsupported),
+            "{code}"
+        );
+    }
 }

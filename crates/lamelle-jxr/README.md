@@ -18,8 +18,8 @@ gives the same pixels, which are jxrlib's at full size.
   independent, so the caller decodes them in parallel, one `Decoder` per thread.
 - Pixel formats: gray, RGB and BGR of 8 and 16 bits, with or without alpha (interleaved or
   planar), any chroma sampling, overlap 0, 1 or 2, spatial or frequency mode, tiled or not.
-  Others (1-bit, fixed point, half, float, packed RGB, RGBE, CMYK, n-component) are refused
-  with [`Error::Unsupported`].
+  Others (1-bit, fixed point, half, float, packed RGB, RGBE, YUV output, CMYK, n-component)
+  are refused with [`Error::Unsupported`]: [`read_header`] says `SampleType::Other`.
 - Orientation is not applied: the codestream's `ORIENTATION` and the container's spatial
   transformation (rotations, flips) are read but not reported, and the pixels come in coded
   order.

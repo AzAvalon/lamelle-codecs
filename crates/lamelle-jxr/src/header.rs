@@ -1,14 +1,16 @@
 //! What the headers of an image say, read before any decoding.
 
 use crate::error::Result;
-use crate::native::{ParsedCodestream, image_info, native_pixel_format, parse_codestream};
+use crate::native::{
+    ParsedCodestream, image_info, native_pixel_format, output_color, parse_codestream,
+};
 use crate::options::PixelFormat;
 use crate::types::{
     self, AlphaMode, AnnexAPixelFormat, BitstreamMode, ChannelLayout, ChromaSampling, ColorFormat,
     ImageInfo, SampleFormat,
 };
 
-/// The sample type of a decodable image.
+/// The sample type of an image, and the decode that takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SampleType {
@@ -16,26 +18,29 @@ pub enum SampleType {
     U8,
     /// Unsigned, 9 to 16 bits: decoded by [`crate::Decoder::decode_into_u16`].
     U16,
-    /// Anything else (1-bit, signed, fixed point, half, float, packed RGB, RGBE): this decoder
-    /// reads the headers but refuses to decode it ([`crate::Error::Unsupported`]).
+    /// What this decoder reads the headers of but refuses to decode
+    /// ([`crate::Error::Unsupported`]): 1-bit, signed, fixed point, half, float, packed RGB,
+    /// RGBE, and samples of any type in a colour coding it does not decode (YUV output, CMYK,
+    /// n-component).
     Other,
 }
 
-/// The colour coding of the image's samples.
+/// A colour coding: of the decoded samples ([`Header::color`]) or of the coded ones
+/// ([`Header::coded`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ColorSpace {
     /// One luma channel.
     Gray,
-    /// RGB (coded as YUV 4:4:4 internally).
+    /// RGB (RGBE too, which is not decoded).
     Rgb,
-    /// YUV kept as YUV, with its chroma sampling.
+    /// YUV, with its chroma sampling. Not decoded as the output of an image.
     Yuv(Chroma),
-    /// CMYK, n-component and the like: not decoded.
+    /// CMYK, YUVK, n-component: not decoded.
     Other,
 }
 
-/// The chroma sampling of a YUV image.
+/// The chroma sampling of YUV.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Chroma {
     /// Full resolution.
@@ -57,11 +62,18 @@ pub struct Header {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// The image's own channel order (what [`PixelFormat::Native`] gives).
+    /// The image's own channel order (what [`PixelFormat::Native`] gives). For an image of
+    /// neither gray nor RGB colour, which is not decoded, the nearest: [`PixelFormat::Rgb`] or
+    /// [`PixelFormat::Rgba`].
     pub format: PixelFormat,
-    /// The colour coding.
+    /// The colour coding of the image (`OUTPUT_CLR_FMT`): [`ColorSpace::Gray`] or
+    /// [`ColorSpace::Rgb`] for what this decoder decodes.
     pub color: ColorSpace,
-    /// Sample type.
+    /// The colour coding of the codestream (`INTERNAL_CLR_FMT`): [`ColorSpace::Gray`] (Y only),
+    /// [`ColorSpace::Yuv`] with its chroma sampling (an RGB image), or [`ColorSpace::Other`]
+    /// (YUVK, n-component).
+    pub coded: ColorSpace,
+    /// Sample type: [`SampleType::Other`] for whatever this decoder refuses.
     pub sample: SampleType,
     /// Bits a sample of the codestream (8 for BGR24, 16 for BGR48).
     pub bits_per_sample: u8,
@@ -122,37 +134,28 @@ pub(crate) fn parse(data: &[u8]) -> Result<Parsed> {
     Ok(Parsed { codestream, header })
 }
 
-/// `OUTPUT_CLR_FMT` of RGB.
-const OUTPUT_RGB: u8 = 7;
-
 fn header_of(codestream: &ParsedCodestream, info: &ImageInfo) -> Result<Header> {
     let primary = &info.primary;
-    let (color, channels) = match primary.color_format {
-        ColorFormat::Luma => (ColorSpace::Gray, 1),
-        ColorFormat::Rgb => (ColorSpace::Rgb, 3),
-        ColorFormat::Yuv(sampling) => (
-            ColorSpace::Yuv(match sampling {
-                ChromaSampling::Cs444 => Chroma::Cs444,
-                ChromaSampling::Cs422 => Chroma::Cs422,
-                ChromaSampling::Cs420 => Chroma::Cs420,
-            }),
-            3,
-        ),
-        other => (
-            ColorSpace::Other,
-            u8::try_from(other.component_count().unwrap_or(0)).unwrap_or(u8::MAX),
-        ),
-    };
+    let output = output_color(
+        codestream.headers.image.output_color_format,
+        codestream.headers.primary.components,
+    )?;
+    let color = color_space(output);
+    let channels = u8::try_from(output.component_count().unwrap_or(0)).unwrap_or(u8::MAX);
+    // the colour conversions of a decode: Y only to gray or RGB, YUV of any sampling to RGB
+    let converted = matches!(
+        (primary.color_format, output),
+        (ColorFormat::Luma, ColorFormat::Luma | ColorFormat::Rgb)
+            | (ColorFormat::Yuv(_), ColorFormat::Rgb)
+    );
     // OUTPUT_BITDEPTH RGB555 and RGB565, and BD10 of an RGB output (RGB101010), are packed
     let packed = match primary.sample_format {
         SampleFormat::Unsigned { bits: 5 | 6 } => true,
-        SampleFormat::Unsigned { bits: 10 } => {
-            codestream.headers.image.output_color_format == OUTPUT_RGB
-        }
+        SampleFormat::Unsigned { bits: 10 } => output == ColorFormat::Rgb,
         _ => false,
     };
     let (sample, bits) = match primary.sample_format {
-        SampleFormat::Unsigned { bits } if packed => (SampleType::Other, bits),
+        SampleFormat::Unsigned { bits } if packed || !converted => (SampleType::Other, bits),
         SampleFormat::Unsigned { bits } if bits <= 8 => (SampleType::U8, bits),
         SampleFormat::Unsigned { bits } if bits <= 16 => (SampleType::U16, bits),
         SampleFormat::Bit1 => (SampleType::Other, 1),
@@ -183,19 +186,30 @@ fn header_of(codestream: &ParsedCodestream, info: &ImageInfo) -> Result<Header> 
         height: info.height,
         format,
         color,
+        coded: color_space(primary.color_format),
         sample,
         bits_per_sample: bits,
-        channels: match format {
-            PixelFormat::Gray | PixelFormat::GrayAlpha => 1,
-            _ if color == ColorSpace::Other => channels,
-            _ => 3,
-        },
+        channels,
         alpha,
         tile_widths: info.tiles.column_widths.clone(),
         tile_heights: info.tiles.row_heights.clone(),
         overlap: primary.overlap as u8,
         frequency_mode: primary.bitstream_mode == BitstreamMode::Frequency,
     })
+}
+
+const fn color_space(color: ColorFormat) -> ColorSpace {
+    match color {
+        ColorFormat::Luma => ColorSpace::Gray,
+        ColorFormat::Rgb | ColorFormat::Rgbe => ColorSpace::Rgb,
+        ColorFormat::Yuv(sampling) => ColorSpace::Yuv(match sampling {
+            ChromaSampling::Cs444 => Chroma::Cs444,
+            ChromaSampling::Cs422 => Chroma::Cs422,
+            ChromaSampling::Cs420 => Chroma::Cs420,
+        }),
+        ColorFormat::Cmyk | ColorFormat::CmykDirect | ColorFormat::YuvK => ColorSpace::Other,
+        ColorFormat::NComponent(_) => ColorSpace::Other,
+    }
 }
 
 /// The channel order of the container's pixel format, if it names one.
