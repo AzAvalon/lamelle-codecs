@@ -1,5 +1,5 @@
 # cargo deny check: advisories (RustSec), licences, duplicate crates, sources.
-# Run by .github/workflows/audit.yml (daily, and on dependency changes).
+# `make audit`: nightly.yml every night, ci.yml when a manifest, a lock file or this file changes.
 
 [graph]
 all-features = true
