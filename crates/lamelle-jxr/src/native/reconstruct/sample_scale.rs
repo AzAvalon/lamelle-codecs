@@ -142,7 +142,7 @@ impl Probe {
 /// not run them, so the coefficient of a flat area is not in proportion to
 /// its level: it is offset by what the rounding left. Levels of opposite
 /// sign give both the proportion and the offset.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct FlatPictures {
     /// What a coefficient is multiplied by: the number of pictures, times
     /// the positive levels less the negative ones.
@@ -154,7 +154,7 @@ pub(super) struct FlatPictures {
 }
 
 /// What the pictures of the probe hold at one sample.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct FlatTerms {
     /// What a coefficient times the gain is divided by, positive: the
     /// number of pictures, times the pictures of the positive levels less
@@ -165,6 +165,8 @@ struct FlatTerms {
     /// positive levels less the negative ones; less half the divisor, for
     /// the quotient to round to nearest.
     bias: i64,
+    /// The reciprocal of the divisor, which gives the quotient to within one.
+    reciprocal: f64,
 }
 
 /// What a reduced decode makes of the quantized macroblocks of a component
@@ -237,7 +239,7 @@ impl FlatPictures {
             .map(|(rise, offset)| {
                 let divisor = count.checked_mul(rise).filter(|&divisor| divisor > 0)?;
                 let bias = offset.checked_mul(span)?.checked_sub(divisor / 2)?;
-                Some(FlatTerms { divisor, bias })
+                Some(FlatTerms::new(divisor, bias))
             })
             .collect::<Option<_>>()
             .ok_or(ReconstructionError::ArithmeticOverflow(
@@ -295,7 +297,20 @@ impl FlatPictures {
     }
 }
 
+/// Magnitude below which the quotient by the reciprocal is a small fraction
+/// of a level off the exact one: its relative error, of three roundings of a
+/// double, is below 2^-51.
+const RECIPROCAL_QUOTIENT: f64 = (1_u64 << 40) as f64;
+
 impl FlatTerms {
+    fn new(divisor: i64, bias: i64) -> Self {
+        Self {
+            divisor,
+            bias,
+            reciprocal: 1.0 / divisor as f64,
+        }
+    }
+
     /// The level of the flat image that has `coefficient` at this sample,
     /// rounded to nearest, given the gain of the pictures.
     ///
@@ -309,9 +324,30 @@ impl FlatTerms {
         }
         // The gain is the sum of a few probe levels, and the bias that of
         // as few 32-bit pictures times as much: neither term nears 64 bits.
-        let level = (i64::from(coefficient) * gain - self.bias).div_euclid(self.divisor);
+        let level = self.quotient(i64::from(coefficient) * gain - self.bias);
         i32::try_from(level)
             .map_err(|_| ReconstructionError::ArithmeticOverflow("reduced-resolution sample"))
+    }
+
+    /// `numerator.div_euclid(self.divisor)`: the floor of the quotient by
+    /// the reciprocal, one up or down as the remainder says, or by division
+    /// where that could be further off.
+    #[inline]
+    fn quotient(self, numerator: i64) -> i64 {
+        let estimate = numerator as f64 * self.reciprocal;
+        if estimate.abs() >= RECIPROCAL_QUOTIENT {
+            return numerator.div_euclid(self.divisor);
+        }
+        // within one of the exact floor, as the estimate is of the quotient
+        let quotient = estimate.floor() as i64;
+        let remainder = numerator - quotient * self.divisor;
+        if remainder < 0 {
+            quotient - 1
+        } else if remainder >= self.divisor {
+            quotient + 1
+        } else {
+            quotient
+        }
     }
 }
 
@@ -405,7 +441,8 @@ const fn probe_offset(offset: usize, extent: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{
-        PROBE_EXTENT, Probe, ProbeAxis, ReconstructionConfig, TilePartition, probe_offset,
+        FlatTerms, PROBE_EXTENT, Probe, ProbeAxis, ReconstructionConfig, TilePartition,
+        probe_offset,
     };
     use crate::types::OverlapMode;
 
@@ -452,6 +489,33 @@ mod tests {
         assert!(ProbeAxis::new(&[0, 3, 3], "row").is_err());
         assert!(ProbeAxis::new(&[0, 3, 2], "row").is_err());
         assert!(ProbeAxis::new(&[0], "row").is_err());
+    }
+
+    #[test]
+    fn the_quotient_by_the_reciprocal_is_that_by_division() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed.cast_signed()
+        };
+        for divisor in [1, 2, 3, 7, 1 << 20, 33_554_431, 33_554_432, (1 << 40) + 1] {
+            let terms = FlatTerms::new(divisor, 0);
+            for _ in 0..20_000 {
+                // any numerator of up to 55 bits, and those at and beside a
+                // multiple of the divisor
+                let numerator = next() >> (9 + next().rem_euclid(50));
+                let multiple = (next() >> (9 + next().rem_euclid(50))) / divisor * divisor;
+                for numerator in [numerator, multiple - 1, multiple, multiple + 1] {
+                    assert_eq!(
+                        terms.quotient(numerator),
+                        numerator.div_euclid(divisor),
+                        "{numerator} by {divisor}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
