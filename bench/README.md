@@ -127,15 +127,18 @@ frame each:
 
 | Target | What |
 |---|---|
-| `make pull-corpus` | downloads the corpora to `CORPUS_DIR` (default `target/corpus`) and `ZSTD_CORPUS_DIR` (default `target/corpus-zstd`) and checks them |
+| `make pull-corpus` | downloads the corpora to `CORPUS_DIR` (default `target/corpus`), `ZSTD_CORPUS_DIR` (default `target/corpus-zstd`) and `JXR_CORPUS_DIR` (default `target/corpus-jxr`) and checks them; `CODECS=zstd` (or `jpeg`, `jxr`) takes one codec only |
 | `make bench` | the run (`BENCH_CORPORA`, `BENCH_ZSTD_CORPORA`), on core `BENCH_CPU`, results in `BENCH_OUT` (default `target/bench`) |
-| `make bench-wasm` | the WebAssembly run under Node.js 24, results in `BENCH_WASM_OUT` |
+| `make bench-jpeg`, `make bench-zstd` | the run of one codec (`make bench` without the corpora of the other) |
+| `make bench-wasm` | the WebAssembly run under Node.js 24, results in `BENCH_WASM_OUT`; `bench-wasm-jpeg` and `bench-wasm-zstd`, one codec |
 | `make bench-site` | the site of `BENCH_OUT` alone, in `target/site` |
 | `make bench-preview` | serves `target/site` on `PORT` (default 18767) |
 | `make parity` | the pixel tests, also on the directories of `LAMELLE_JPEG_CORPUS` |
 
-`.github/workflows/bench.yml` runs `make pull-corpus bench` on GitHub's Arm and x86-64 runners,
-and `make bench-wasm` on the x86-64 runner, and publishes all three on one site.
+`.github/workflows/bench.yml` runs one job per crate and runner: `make pull-corpus
+CODECS=<codec> bench-<codec>` on GitHub's Arm and x86-64 runners, `bench-wasm-<codec>` on the
+x86-64 runner for JPEG and zstd, and `bench-jxr` on both runners. It publishes the JPEG and zstd
+jobs on one site.
 
 ## JPEG XR (`bench-jxr`)
 

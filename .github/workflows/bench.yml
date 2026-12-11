@@ -2,15 +2,16 @@ name: Benchmark
 
 # lamelle-codecs-bench (bench/README.md): every JPEG decoder on the tile corpora, RGB into a buffer
 # on one core, each decoder's pixels checked against libjpeg-turbo's before it is timed; every zstd
-# decoder on the zstd corpora, each decoder's bytes checked against libzstd's (a difference of
-# lamelle-jpeg or lamelle-zstd fails the job). Copied from lamelle's bench.yml (compare mode and
-# its site), on two runners:
+# decoder on the zstd corpora, each decoder's bytes checked against libzstd's; every JPEG XR
+# decoder on the JPEG XR corpora (bench-jxr), its pixels checked against jxr's (a difference of
+# a lamelle decoder fails the job). Copied from lamelle's bench.yml (compare mode and its site).
+# One job per crate (jpeg, zstd, jxr) and runner, each pulling the corpus of its codec only:
 #
 #   arm64   GitHub's 4-vCPU Arm runner (ubuntu-26.04-arm), the reference, as in lamelle;
 #   x86-64  GitHub's x86-64 runner (ubuntu-26.04): the AVX2 kernels;
 #   wasm    the same x86-64 runner, the decoders built for wasm32-wasip1 (simd128, simd128 with
-#           relaxed-simd, neither) and run by the CI image's Node.js 24 (`make bench-wasm`),
-#           scenarios "rgb wasm32" and "zstd wasm32".
+#           relaxed-simd, neither) and run by the CI image's Node.js 24 (`make bench-wasm-<codec>`),
+#           scenarios "rgb wasm32" and "zstd wasm32"; JPEG and zstd only.
 #
 # Runs: every push to develop, every published release, a pull request carrying the label
 # `bench`, and by hand. Runs compare with each other only within one job: GitHub's runners are
@@ -53,14 +54,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # one job per crate and runner, each with the corpus of its codec only
         include:
-          - { runner: ubuntu-26.04-arm, family: arm64, target: bench, out: target/bench, setup: make pull-corpus }
-          - { runner: ubuntu-26.04, family: x86-64, target: bench, out: target/bench, setup: make pull-corpus }
+          - { runner: ubuntu-26.04-arm, family: jpeg-arm64, codec: jpeg, target: bench-jpeg, out: target/bench }
+          - { runner: ubuntu-26.04, family: jpeg-x86-64, codec: jpeg, target: bench-jpeg, out: target/bench }
           # the CI image has no wasm32-wasip1 target
-          - { runner: ubuntu-26.04, family: wasm, target: bench-wasm, out: target/bench-wasm, setup: rustup target add wasm32-wasip1 && make pull-corpus }
-          # JPEG XR (bench-jxr): its own corpora and table (cells.tsv, results.md), no site rows yet
-          - { runner: ubuntu-26.04-arm, family: jxr-arm64, target: bench-jxr, out: target/bench-jxr, setup: make pull-corpus, jxr: true }
-          - { runner: ubuntu-26.04, family: jxr-x86-64, target: bench-jxr, out: target/bench-jxr, setup: make pull-corpus, jxr: true }
+          - { runner: ubuntu-26.04, family: jpeg-wasm, codec: jpeg, target: bench-wasm-jpeg, out: target/bench-wasm, wasm: true }
+          - { runner: ubuntu-26.04-arm, family: zstd-arm64, codec: zstd, target: bench-zstd, out: target/bench }
+          - { runner: ubuntu-26.04, family: zstd-x86-64, codec: zstd, target: bench-zstd, out: target/bench }
+          - { runner: ubuntu-26.04, family: zstd-wasm, codec: zstd, target: bench-wasm-zstd, out: target/bench-wasm, wasm: true }
+          # JPEG XR (bench-jxr): its own table (cells.tsv, results.md), no site rows yet
+          - { runner: ubuntu-26.04-arm, family: jxr-arm64, codec: jxr, target: bench-jxr, out: target/bench-jxr, jxr: true }
+          - { runner: ubuntu-26.04, family: jxr-x86-64, codec: jxr, target: bench-jxr, out: target/bench-jxr, jxr: true }
     name: bench ${{ matrix.family }}
     uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
     permissions:
@@ -80,7 +85,7 @@ jobs:
         AWS_REQUEST_CHECKSUM_CALCULATION=when_required
         AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
         BENCH_ROUNDS=${{ inputs.rounds || '7' }}
-      setup-cmd: ${{ matrix.setup }}
+      setup-cmd: ${{ matrix.wasm && 'rustup target add wasm32-wasip1 && ' || '' }}make pull-corpus CODECS=${{ matrix.codec }}
       test-cmd: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
         make ${{ matrix.target }}
