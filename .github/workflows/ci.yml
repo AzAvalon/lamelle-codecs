@@ -1,8 +1,13 @@
 name: Build and test
 
-# Every job runs Makefile targets, so `make <target>` reproduces a job on a laptop. A pull request
-# tests only the crates it touches (_changes.yml; every crate when it touches a workspace-wide
-# file), one job per crate and target (the CRATES variable of the Makefile).
+# Every job runs Makefile targets (_make.yml), so `make <target>` reproduces a job on a laptop. A
+# pull request tests only the crates it touches (_changes.yml; every crate when it touches a
+# workspace-wide file: Cargo, toolchain, Makefile, .cargo/, .config/, the workflows), one job per
+# crate and target (the CRATES variable of the Makefile). `ci-ok` sums up the run: the one check a
+# branch requires.
+#
+# Pull requests only: the sanitizers and a short fuzz run, from the caches and the corpus develop
+# saves (nightly.yml runs them at length on develop).
 
 on:
   push:
@@ -29,65 +34,115 @@ jobs:
     permissions:
       contents: read
 
-  checks:
+  # one job per crate and build: the same build runs the targets of one job
+  check:
     needs: changes
     if: needs.changes.outputs.crates != '[]'
     strategy:
       fail-fast: false
       matrix:
         crate: ${{ fromJSON(needs.changes.outputs.crates) }}
-        target:
-          - lint
-          - hack
-          - test
-          - test-isa
-          - test-wasm
-          - test-baseline-cpu
-          - test-32bit
-          - check-targets
-        # the Rust targets the CI image lacks (it has wasm32-unknown-unknown and i686 only)
+        job: [static, test, test-wasm, test-baseline-cpu, test-32bit, coverage]
         include:
-          - target: test-wasm
-            rustup-targets: wasm32-wasip1
-          - target: check-targets
+          # lint, hack, check-targets (the Rust targets the CI image lacks)
+          - job: static
             rustup-targets: aarch64-unknown-linux-gnu aarch64-apple-darwin
-    name: ${{ matrix.target }} ${{ matrix.crate }}
-    uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
+          - job: test
+            make: test test-isa
+          - job: test-wasm
+            rustup-targets: wasm32-wasip1
+          # the tests of the crate (the real-tile parity runs in make parity, not here), uploaded
+          # under the crate's Codecov flag by the codecov job; the instrumented build is too big
+          # to cache
+          - job: coverage
+            extra-upload: lcov.info
+            no-save: true
+    name: ${{ matrix.job }} ${{ matrix.crate }}
+    uses: ./.github/workflows/_make.yml
     permissions:
       contents: read
     with:
-      test-id: ${{ matrix.target }}-${{ matrix.crate }}
-      container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
-      reports: false
-      env: CRATES=${{ matrix.crate }}
-      cache-key: ${{ matrix.target }}-${{ matrix.crate }}
-      skip-save-cache-github: ${{ github.event_name == 'pull_request' }}
-      setup-cmd: ${{ matrix.rustup-targets && format('rustup target add {0}', matrix.rustup-targets) || 'true' }}
-      test-cmd: make ${{ matrix.target }}
-      post-test-cmd: "true"
-      github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+      target: ${{ matrix.make || matrix.job }}
+      id: ${{ matrix.job }}-${{ matrix.crate }}
+      crates: ${{ matrix.crate }}
+      rustup-targets: ${{ matrix.rustup-targets || '' }}
+      extra-upload: ${{ matrix.extra-upload || '' }}
+      save-cache: ${{ github.event_name != 'pull_request' && !matrix.no-save }}
     secrets:
-      github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  # Memory errors and undefined behaviour the tests alone would not show, in the vector kernels
+  # (the only unsafe code), from the -Zbuild-std caches nightly.yml saves on develop:
+  #
+  #   asan  AddressSanitizer: the test suite with the Rust code and its standard library
+  #         instrumented: out-of-bounds loads and stores.
+  #   msan  MemorySanitizer: reads of uninitialised memory.
+  #   miri  Miri: the unit tests, the kernels' SSE2 and AVX2 intrinsics included.
+  #
+  # No ThreadSanitizer job: a decoder is used by one thread at a time and shares nothing but the
+  # instruction-set choice (a OnceLock).
+  sanitize:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.crates != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: ${{ fromJSON(needs.changes.outputs.crates) }}
+        job: [asan, msan, miri]
+        include:
+          # MemorySanitizer disables ASLR (personality(ADDR_NO_RANDOMIZE)), which Docker's default
+          # seccomp profile denies
+          - job: msan
+            container-options: --security-opt seccomp=unconfined
+    name: ${{ matrix.job }} ${{ matrix.crate }}
+    uses: ./.github/workflows/_make.yml
+    permissions:
+      contents: read
+    with:
+      target: ${{ matrix.job }}
+      id: ${{ matrix.job }}-${{ matrix.crate }}
+      crates: ${{ matrix.crate }}
+      container-options: ${{ matrix.container-options || '' }}
+    secrets:
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  # every fuzz target of the crates, a minute each, from the develop corpus (nightly.yml); every
+  # input is decoded at every instruction set of the runner. Failing inputs are uploaded.
+  fuzz:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.fuzz != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.fuzz) }}
+    name: fuzz ${{ matrix.crate }} ${{ matrix.target }}
+    uses: ./.github/workflows/_make.yml
+    permissions:
+      contents: read
+    with:
+      target: fuzz FUZZ_CRATE=${{ matrix.crate }} FUZZ_TARGET=${{ matrix.target }} FUZZ_SECONDS=60
+      id: fuzz-${{ matrix.crate }}-${{ matrix.target }}
+      cache-key: fuzz-${{ matrix.crate }}
+      cache-workspaces: crates/${{ matrix.crate }}/fuzz
+      corpus: crates/${{ matrix.crate }}/fuzz/corpus/${{ matrix.target }}
+      corpus-key: fuzz-corpus-${{ matrix.crate }}-${{ matrix.target }}
+      extra-upload: crates/${{ matrix.crate }}/fuzz/artifacts/${{ matrix.target }}/
+    secrets:
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
   # clippy on the bench crate, which builds on every crate; the scripts of the bench site and CI
   lint-bench:
     needs: changes
     if: needs.changes.outputs.bench == 'true'
-    uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
+    uses: ./.github/workflows/_make.yml
     permissions:
       contents: read
     with:
-      test-id: lint-bench
-      container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
-      reports: false
-      cache-key: lint-bench
-      skip-save-cache-github: ${{ github.event_name == 'pull_request' }}
-      setup-cmd: "true"
-      test-cmd: make lint-bench rules
-      post-test-cmd: "true"
-      github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+      target: lint-bench rules
+      id: lint-bench
+      save-cache: ${{ github.event_name != 'pull_request' }}
     secrets:
-      github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
   # arm64: NEON kernels on Linux (Graviton-like) and Apple silicon. GitHub-hosted runners with the
   # stable toolchain of rust-toolchain.toml.
@@ -107,7 +162,70 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
-          tool: cargo-nextest
+          tool: cargo-nextest@0.9.152
       - run: make test test-isa
         env:
           CRATES: ${{ matrix.crate }}
+
+  # cargo-deny (deny.toml) when a Cargo manifest, a lock file or deny.toml changes; nightly.yml
+  # runs it every night
+  audit:
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny@0.22.2
+      - run: make audit
+
+  # each crate's lcov.info under its Codecov flag (the flags of the other crates carry forward,
+  # codecov.yml), also when another crate's job failed
+  codecov:
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.changes.outputs.crates != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: ${{ fromJSON(needs.changes.outputs.crates) }}
+    name: codecov ${{ matrix.crate }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write  # Codecov upload with OIDC, no token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # absent when the crate's coverage job failed: that job fails the run, not this one
+      - id: lcov
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extra-${{ github.run_id }}-${{ github.run_attempt }}-coverage-${{ matrix.crate }}
+      - if: steps.lcov.outcome == 'success'
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          use_oidc: true
+          files: lcov.info
+          flags: ${{ matrix.crate }}
+          name: codecov-${{ matrix.crate }}
+          verbose: true
+
+  # The one required check: fails when a job failed or was cancelled; a skipped job (a crate or a
+  # job the change does not need) passes.
+  ci-ok:
+    if: always()
+    needs: [changes, check, sanitize, fuzz, lint-bench, arm64, audit, codecov]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "Results: $RESULTS"
+          if [ "$FAILED" = true ]; then exit 1; fi

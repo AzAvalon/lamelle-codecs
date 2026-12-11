@@ -37,6 +37,12 @@ on:
         description: "Rounds (each decoder once per round)"
         default: "7"
 
+# a new push to a pull request cancels its older run (a label other than `bench` starts a run of
+# its own, which runs nothing); every other event runs in a group of its own
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.action == 'labeled' && github.event.label.name != 'bench' && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -58,7 +64,6 @@ jobs:
         include:
           - { runner: ubuntu-26.04-arm, family: jpeg-arm64, codec: jpeg, target: bench-jpeg, out: target/bench }
           - { runner: ubuntu-26.04, family: jpeg-x86-64, codec: jpeg, target: bench-jpeg, out: target/bench }
-          # the CI image has no wasm32-wasip1 target
           - { runner: ubuntu-26.04, family: jpeg-wasm, codec: jpeg, target: bench-wasm-jpeg, out: target/bench-wasm, wasm: true }
           - { runner: ubuntu-26.04-arm, family: zstd-arm64, codec: zstd, target: bench-zstd, out: target/bench }
           - { runner: ubuntu-26.04, family: zstd-x86-64, codec: zstd, target: bench-zstd, out: target/bench }
@@ -67,16 +72,16 @@ jobs:
           - { runner: ubuntu-26.04-arm, family: jxr-arm64, codec: jxr, target: bench-jxr, out: target/bench-jxr, jxr: true }
           - { runner: ubuntu-26.04, family: jxr-x86-64, codec: jxr, target: bench-jxr, out: target/bench-jxr, jxr: true }
     name: bench ${{ matrix.family }}
-    uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
+    uses: ./.github/workflows/_make.yml
     permissions:
       contents: read
     with:
-      test-id: bench-${{ matrix.family }}
+      target: ${{ matrix.target }}
+      id: bench-${{ matrix.family }}
       runner: ${{ matrix.runner }}
-      container-image: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
-      reports: false
       cache-key: bench
-      skip-save-cache-github: true
+      # the CI image has no wasm32-wasip1 target
+      rustup-targets: ${{ matrix.wasm && 'wasm32-wasip1' || '' }}
       env: |
         CORPUS_ROOT=s3://${{ vars.R2_BUCKET }}/codecs
         AWS_REGION=auto
@@ -85,21 +90,19 @@ jobs:
         AWS_REQUEST_CHECKSUM_CALCULATION=when_required
         AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
         BENCH_ROUNDS=${{ inputs.rounds || '7' }}
-      setup-cmd: ${{ matrix.wasm && 'rustup target add wasm32-wasip1 && ' || '' }}make pull-corpus CODECS=${{ matrix.codec }}
-      test-cmd: |
+      setup: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
-        make ${{ matrix.target }}
+        make pull-corpus CODECS=${{ matrix.codec }}
+      after: |
         if [ -n "${{ matrix.jxr }}" ]; then cat ${{ matrix.out }}/results.md >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
         python3 -c 'import json,sys; [print("|", r["slide"], "|", r["decoder"], "|", r.get("mpx_per_s") or r.get("mb_per_s"), "|", r.get("x_vs_libjpeg_turbo") or r.get("x_vs_libzstd"), "|", r.get("pixels") or r.get("bytes"), "|") for r in json.load(open(sys.argv[1]))["rows"]]' ${{ matrix.out }}/summary.json >> "$GITHUB_STEP_SUMMARY"
-      post-test-cmd: "true"
       extra-upload: |
         ${{ matrix.out }}/summary.json
         ${{ matrix.out }}/results.jsonl
         ${{ matrix.out }}/cells.tsv
         ${{ matrix.out }}/results.md
-      github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
     secrets:
-      github-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       env-secrets: |
         AWS_ACCESS_KEY_ID=${{ secrets.R2_ACCESS_KEY_ID }}
         AWS_SECRET_ACCESS_KEY=${{ secrets.R2_SECRET_ACCESS_KEY }}

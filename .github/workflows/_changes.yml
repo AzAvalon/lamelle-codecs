@@ -2,7 +2,7 @@ name: Changed crates
 
 # The crates a run tests (.github/scripts/changed_crates.py): on a pull request the crates it
 # touches (every crate when it touches a workspace-wide file), on any other event every crate.
-# Called by ci.yml, coverage.yml, sanitizers.yml and fuzz.yml.
+# Called by ci.yml and nightly.yml.
 
 on:
   workflow_call:
@@ -19,6 +19,9 @@ on:
       bench:
         description: '"true" when the bench crate is to be linted'
         value: ${{ jobs.changes.outputs.bench }}
+      audit:
+        description: '"true" when cargo-deny is to run (a Cargo manifest, a lock file or deny.toml changed)'
+        value: ${{ jobs.changes.outputs.audit }}
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ jobs:
       list: ${{ steps.crates.outputs.list }}
       fuzz: ${{ steps.crates.outputs.fuzz }}
       bench: ${{ steps.crates.outputs.bench }}
+      audit: ${{ steps.crates.outputs.audit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
