@@ -14,7 +14,7 @@ simd-var = $(subst -,_,$(shell echo $(1) | tr a-z A-Z))_SIMD
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-jxr bench-wasm bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-jpeg bench-zstd bench-jxr bench-wasm bench-wasm-jpeg bench-wasm-zstd bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -168,21 +168,25 @@ BENCH_ZSTD_CORPORA ?= czi-zstd0 czi-zstd1 gray16-l01 gray16-l03 gray16-l03-check
 # one core: the second when there is one (the first takes the interrupts)
 BENCH_CPU ?= $(shell [ "$$(nproc)" -gt 1 ] && echo 1 || echo 0)
 
-## Downloads the corpora of every codec to CORPUS_DIR, ZSTD_CORPUS_DIR and JXR_CORPUS_DIR, then
-## checks them.
+# The corpus of each codec: its bucket, its directory and its list (bench/).
+CORPUS.jpeg = $(CORPUS_BUCKET) $(CORPUS_DIR) corpus.tsv
+CORPUS.zstd = $(ZSTD_CORPUS_BUCKET) $(ZSTD_CORPUS_DIR) corpus-zstd.tsv
+CORPUS.jxr = $(JXR_CORPUS_BUCKET) $(JXR_CORPUS_DIR) corpus-jxr.tsv
+# the codecs whose corpora pull-corpus and check-corpus take
+CODECS ?= jpeg zstd jxr
+
+## Downloads the corpora of CODECS (default every codec: jpeg zstd jxr) to CORPUS_DIR,
+## ZSTD_CORPUS_DIR and JXR_CORPUS_DIR, then checks them.
 pull-corpus:
-	mkdir -p $(CORPUS_DIR) $(ZSTD_CORPUS_DIR) $(JXR_CORPUS_DIR)
-	aws s3 sync --only-show-errors --size-only $(CORPUS_BUCKET)/ $(CORPUS_DIR)/
-	aws s3 sync --only-show-errors --size-only $(ZSTD_CORPUS_BUCKET)/ $(ZSTD_CORPUS_DIR)/
-	aws s3 sync --only-show-errors --size-only $(JXR_CORPUS_BUCKET)/ $(JXR_CORPUS_DIR)/
+	$(foreach c,$(CODECS),mkdir -p $(word 2,$(CORPUS.$(c))) && \
+		aws s3 sync --only-show-errors --size-only $(word 1,$(CORPUS.$(c)))/ $(word 2,$(CORPUS.$(c)))/ && ) true
 	$(MAKE) check-corpus
 
-## Every file of bench/corpus.tsv is in CORPUS_DIR, of bench/corpus-zstd.tsv in ZSTD_CORPUS_DIR
-## and of bench/corpus-jxr.tsv in JXR_CORPUS_DIR, with its SHA-256.
+## Every file of the list of each codec of CODECS (bench/corpus.tsv, bench/corpus-zstd.tsv,
+## bench/corpus-jxr.tsv) is in its directory, with its SHA-256.
 check-corpus:
-	cd $(CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
-	cd $(ZSTD_CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus-zstd.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
-	cd $(JXR_CORPUS_DIR) && grep -v '^#' $(CURDIR)/bench/corpus-jxr.tsv | awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet
+	$(foreach c,$(CODECS),(cd $(word 2,$(CORPUS.$(c))) && grep -v '^#' $(CURDIR)/bench/$(word 3,$(CORPUS.$(c))) \
+		| awk -F'\t' '{print $$2 "  " $$1}' | sha256sum --check --quiet) && ) true
 
 ## The benchmark (bench/README.md), one run on core BENCH_CPU: every JPEG decoder on each corpus
 ## of BENCH_CORPORA, RGB into a buffer, pixels checked against libjpeg-turbo first; every zstd
@@ -194,6 +198,12 @@ bench:
 		$(foreach c,$(BENCH_CORPORA),--corpus $(c)=$(CORPUS_DIR)/$(c)) \
 		$(foreach c,$(BENCH_ZSTD_CORPORA),--zstd-corpus $(c)=$(ZSTD_CORPUS_DIR)/$(c)) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(BENCH_OUT)
+
+## The benchmark of one codec: `make bench` without the corpora of the other.
+bench-jpeg:
+	$(MAKE) bench BENCH_ZSTD_CORPORA=
+bench-zstd:
+	$(MAKE) bench BENCH_CORPORA=
 
 # JPEG XR (bench/src/bin/bench-jxr.rs), the corpora of JXR_CORPUS_DIR. jxrlib, the C reference,
 # is an external decoder built from a jxrlib source tree (JXRLIB_DIR) by bench/jxrlib/build.sh;
@@ -252,6 +262,12 @@ bench-wasm:
 		$(foreach d,$(WASM_JPEG),--external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
 		$(foreach d,$(WASM_ZSTD),--zstd-external $(d)=$(BENCH_WASM_OUT)/bin/$(d)) \
 		--flags "$$(rustc -V), wasm32-wasip1 (+simd128 / +simd128,+relaxed-simd / -simd128), Node.js $$(node -v)" --out $(BENCH_WASM_OUT)
+
+## The WebAssembly benchmark of one codec.
+bench-wasm-jpeg:
+	$(MAKE) bench-wasm BENCH_ZSTD_CORPORA= WASM_ZSTD=
+bench-wasm-zstd:
+	$(MAKE) bench-wasm BENCH_CORPORA= WASM_JPEG=
 
 ## The bench site from BENCH_OUT alone (no history), in target/site, as the pages job writes it.
 bench-site:
