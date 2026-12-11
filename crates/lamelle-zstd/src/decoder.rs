@@ -11,10 +11,11 @@ use crate::options::DecodeOptions;
 use crate::output::Output;
 use crate::xxhash::XxHash64;
 
-/// How many bytes before the content of a block the block decoder gets (fewer for the first block
-/// of a frame with a short header: the magic number, a header of 2 bytes and the block header
-/// make 9).
-const BLOCK_LEAD: usize = 16;
+/// How many bytes before the content of a block the block decoder gets (fewer for the first blocks
+/// of a frame: the magic number, a header of 2 bytes and the block header make 9). The sequence
+/// kernels load up to 56 bytes below where they read: with this, a block with few literals keeps
+/// them. A slice of a block and this still counts its bits in an `isize` on 32-bit targets.
+const BLOCK_LEAD: usize = 64;
 
 /// Decodes zstd frames into buffers of the caller. One decoder serves many inputs in turn (the
 /// tiles of a slide): it keeps its tables, so that decoding allocates nothing once a frame of
