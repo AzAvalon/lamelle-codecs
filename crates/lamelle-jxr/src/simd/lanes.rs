@@ -55,6 +55,8 @@ pub(crate) fn filter_band<K: BlockKernel>(
     ) -> Result<(), ReconstructionError> {
         let mut rows = band_rows(band, stride);
         let x = run::<_, K>(token, &mut rows, left, right)?;
+        // SSE2 is a type only where the target has it (not i586, nor i686 without it).
+        #[cfg(target_feature = "sse2")]
         let x = run::<_, K>(super::vector::Sse2, &mut rows, x, right)?;
         rest::<K>(&mut rows, x, right)
     }
