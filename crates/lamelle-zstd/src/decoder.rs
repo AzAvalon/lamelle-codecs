@@ -247,12 +247,16 @@ impl Decoder {
         let history = written;
         let block_len_max = header.block_len_max();
         let scratch_len = history + block_len_max + OVERSHOOT;
-        self.scratch.clear();
-        self.scratch.try_reserve_exact(scratch_len)?;
-        self.scratch.resize(scratch_len, 0);
-        let (window, _) = self.scratch.split_at_mut(history);
+        // Grows only: what an earlier cut left behind the window is written before it is read.
+        if self.scratch.len() < scratch_len {
+            let more = scratch_len - self.scratch.len();
+            self.scratch.try_reserve_exact(more)?;
+            self.scratch.resize(scratch_len, 0);
+        }
+        let scratch = self.scratch.get_mut(..scratch_len).ok_or(Error::Internal)?;
+        let (window, _) = scratch.split_at_mut(history);
         window.copy_from_slice(out.last_written(history));
-        let mut scratch = Output::resume(&mut self.scratch, history);
+        let mut scratch = Output::resume(scratch, history);
         let destination = Destination::new(&mut scratch, header, history, block_len_max);
         let len = self.blocks.decode(block, so_far, len, destination)?;
         Ok(out.append(scratch.last_written(len)))
