@@ -1,12 +1,46 @@
 //! Malformed input: every byte flipped, every truncation, crafted headers. Each decode ends in
 //! pixels or an error, never a panic; where jxr 0.5.3 decodes the damaged file too, the pixels are
-//! its own.
+//! its own. Nothing is allocated for what a header declares.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
 use common::{data_dir, decode, goldens};
 use lamelle_jxr::{DecodeOptions, Decoder, Error, Limits, Scale};
+
+thread_local! {
+    /// The largest allocation of this thread since the last [`largest_allocation`].
+    static LARGEST: Cell<usize> = const { Cell::new(0) };
+}
+
+struct Counting;
+
+// SAFETY: allocations are left to `System`.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = LARGEST.try_with(|it| it.set(it.get().max(layout.size())));
+        // SAFETY: the caller's promises are passed on.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        // SAFETY: as above.
+        unsafe { System.dealloc(pointer, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// The largest allocation of `run` on this thread.
+fn largest_allocation<T>(run: impl FnOnce() -> T) -> (usize, T) {
+    LARGEST.set(0);
+    let result = run();
+    (LARGEST.get(), result)
+}
 
 /// Fewer inputs under Miri and the sanitizers (`LAMELLE_TEST_REDUCED`).
 fn reduced() -> bool {
@@ -137,6 +171,20 @@ fn crafted_streams_end_in_an_error() {
             );
         }
     }
+}
+
+/// 4096 × 4096 tiles of four packets: an index of 2^26 entries, of which the 8 KB file holds
+/// none.
+#[test]
+fn a_declared_tile_index_is_not_allocated() {
+    let data = std::fs::read(data_dir().join("hostile/tile-index-4096x4096.jxr")).unwrap();
+    let (largest, result) = largest_allocation(|| lamelle_jxr::read_header(&data));
+    assert_eq!(result, Err(Error::TruncatedData));
+    assert!(largest <= 16 * data.len(), "{largest} bytes allocated");
+    let mut decoder = Decoder::new();
+    let (largest, result) = largest_allocation(|| decode(&mut decoder, &data, &options()[2], 0));
+    assert_eq!(result, Err(Error::TruncatedData));
+    assert!(largest <= 16 * data.len(), "{largest} bytes allocated");
 }
 
 #[test]
