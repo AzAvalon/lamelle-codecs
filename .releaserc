@@ -68,7 +68,7 @@
         "assets": [
           "CHANGELOG.md",
           "Cargo.lock",
-          "crates/lamelle-jpeg/Cargo.toml"
+          "crates/*/Cargo.toml"
         ],
         "message": "chore(release): ${nextRelease.version}\n\n[skip ci]"
       }
