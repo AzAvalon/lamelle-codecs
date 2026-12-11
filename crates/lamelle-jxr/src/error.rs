@@ -65,11 +65,7 @@ impl From<JxrError> for Error {
             JxrErrorKind::ArithmeticOverflow => Self::Overflow,
             JxrErrorKind::BufferTooSmall { .. } => Self::InvalidBufferSize,
             JxrErrorKind::InvalidRequest => Self::InvalidRequest,
-            JxrErrorKind::InternalInvariant => {
-                #[cfg(debug_assertions)]
-                eprintln!("internal: {}", error.operation);
-                Self::Internal
-            }
+            JxrErrorKind::InternalInvariant => Self::Internal,
         }
     }
 }
