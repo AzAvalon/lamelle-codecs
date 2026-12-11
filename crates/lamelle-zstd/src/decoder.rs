@@ -102,9 +102,10 @@ impl Decoder {
         }
         // With room for the bound, the result is that of room for `most`.
         let len = content_bound(src).min(most);
-        let mut out = Vec::new();
-        out.try_reserve_exact(len)?;
-        out.resize(len, 0);
+        // Allocated zeroed (`calloc`: fresh pages are not written twice), once the allocator
+        // has said that it has room, so that a failure is an error.
+        Vec::<u8>::new().try_reserve_exact(len)?;
+        let mut out = vec![0; len];
         let written = self.decode_into(src, &mut out)?;
         out.truncate(written);
         // compressed blocks that are not full
