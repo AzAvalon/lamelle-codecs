@@ -22,7 +22,7 @@ gives the same pixels, which are jxrlib's at full size.
 - Untrusted input: checked arithmetic, limits before allocation, an error and never a panic on
   any input (fuzzed).
 - Feature `simd` (default): vector kernels (SSE2, AVX2, NEON, WebAssembly `simd128`), chosen at
-  run time and capped by the environment variable `LAMELLE_JXR_SIMD` (`scalar`, `sse2`, ...).
+  run time and capped by the environment variable `LAMELLE_JXR_SIMD` (`scalar`, or `sse2` on x86).
   They give the same pixels as the scalar code. Without the feature the crate has no `unsafe`.
 
 ```no_run
