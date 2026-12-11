@@ -84,6 +84,12 @@ pub(super) struct PlaneReader<'a> {
     /// The high-pass coefficients of each component of each slot's
     /// macroblock; empty when the plane has no high-pass band.
     high: Vec<[i32; 256]>,
+    /// The reconstruction steps of each component for the indices of the
+    /// last macroblock stored.
+    steps: (
+        Option<QuantizerIndices>,
+        [crate::types::QuantizerSet; MAX_COMPONENTS],
+    ),
 }
 
 impl<'a> PlaneReader<'a> {
@@ -121,6 +127,14 @@ impl<'a> PlaneReader<'a> {
                 .collect(),
             slots: vec![MacroblockSlot::EMPTY; slots],
             high,
+            steps: (
+                None,
+                [crate::types::QuantizerSet {
+                    dc: 0,
+                    low_pass: 0,
+                    high_pass: 0,
+                }; MAX_COMPONENTS],
+            ),
         })
     }
 
@@ -147,6 +161,7 @@ impl<'a> PlaneReader<'a> {
         self.header = header;
         self.bands = bands;
         self.quantizers = quantizers;
+        self.steps.0 = None;
         self.entropy = TileEntropyState::new();
         self.low_pass_pattern = CbplpState::new(syntax.sampling());
         self.high_pass_pattern.reset(width, components);
@@ -550,7 +565,7 @@ impl<'a> PlaneReader<'a> {
     /// Stores the macroblock at `position` of a two-row history, whose
     /// bands are in `slot`, in `output`: one writer for each component.
     pub(super) fn store(
-        &self,
+        &mut self,
         position: MacroblockPosition,
         slot: usize,
         output: &mut [PlaneWriter<'_>],
@@ -565,6 +580,24 @@ impl<'a> PlaneReader<'a> {
             lp: state.lp_index,
             hp: state.hp_index,
         };
+        // The steps of the last macroblock's indices: they change seldom.
+        if self.steps.0 != Some(indices) {
+            for (component, steps) in self.steps.1.iter_mut().enumerate().take(components) {
+                *steps = self.quantizers.reconstruction_steps_for(
+                    component,
+                    indices,
+                    self.header.scaled,
+                )?;
+            }
+            self.steps.0 = Some(indices);
+        }
+        let cached = &self.steps.1;
+        let steps = |component: usize| {
+            cached
+                .get(component)
+                .copied()
+                .ok_or(TileDecodeError::InvalidPlan("quantizer component index"))
+        };
         let high = self.high.get(slot * components..);
         for (component, writer) in output.iter_mut().enumerate() {
             let high = high
@@ -574,11 +607,7 @@ impl<'a> PlaneReader<'a> {
                 &self.history[component][index].dc_low_pass,
                 high,
                 MacroblockRecord {
-                    quantizers: self.quantizers.reconstruction_steps_for(
-                        component,
-                        indices,
-                        self.header.scaled,
-                    )?,
+                    quantizers: steps(component)?,
                     bands: self.bands,
                     prediction: state.dc_mode,
                     hp_prediction: state.hp_direction,

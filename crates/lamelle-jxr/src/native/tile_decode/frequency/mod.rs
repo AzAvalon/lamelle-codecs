@@ -320,12 +320,12 @@ impl<'a> FrequencyRows<'a> {
 
     /// Stores the row every band has been read for.
     fn store_row(
-        &self,
+        &mut self,
         first_row: bool,
         output: &mut [PlaneWriter<'_>],
     ) -> Result<(), TileDecodeError> {
         let mut rest = output;
-        for plane in &self.planes {
+        for plane in &mut self.planes {
             let (writers, after) = rest
                 .split_at_mut_checked(plane.components())
                 .ok_or(TileDecodeError::InvalidPlan("decoded component count"))?;

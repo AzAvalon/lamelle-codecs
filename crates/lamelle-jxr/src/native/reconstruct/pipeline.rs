@@ -188,6 +188,67 @@ fn reconstruct_sixteenth<M: LowCoefficients>(
     })
 }
 
+/// [`reconstruct_sixteenth`] where `dc` gives the quantized DC coefficient and DC step of each
+/// macroblock of the `macroblocks_x` by `macroblocks_y` plane in raster order, without a raster of
+/// macroblocks: for overlap modes other than two, where a macroblock's sample is its DC alone.
+/// `None` for overlap two.
+pub(crate) fn reconstruct_sixteenth_dc(
+    config: &ReconstructionConfig,
+    cpu: CpuCapabilities,
+    workspace: &mut ReconstructionPipelineWorkspace,
+    count: usize,
+    mut dc: impl FnMut(usize) -> Result<(i32, u32), ReconstructionError>,
+) -> Option<Result<PlanarSamples, ReconstructionError>> {
+    if config.overlap == OverlapMode::Two {
+        return None;
+    }
+    Some((|| {
+        workspace.simd = ReconstructionSimd::default();
+        let (macroblocks_x, macroblocks_y, _, _) = validated_geometry_for(count, config)?;
+        let output_reused = workspace.output_samples.capacity() >= count;
+        workspace.output_samples.clear();
+        for index in 0..count {
+            let (coefficient, step) = dc(index)?;
+            let value = scale(quantizer(step, "DC")?, coefficient)?;
+            let value = if config.scale_after_first_transform {
+                value
+                    .checked_mul(2)
+                    .ok_or(ReconstructionError::ArithmeticOverflow(
+                        "sixteenth-resolution chroma normalization",
+                    ))?
+            } else {
+                value
+            };
+            workspace.output_samples.push(value);
+        }
+        workspace.scale_reduced_samples(
+            config,
+            DecodeScale::Sixteenth,
+            cpu,
+            &|flat, flat_config| {
+                let mut workspace = ReconstructionPipelineWorkspace::default();
+                macroblock_dc_plane(flat, flat_config, cpu, &mut workspace)?;
+                Ok(workspace.take_output_samples())
+            },
+        )?;
+        let samples = workspace.take_output_samples();
+        workspace.output_reuses = workspace
+            .output_reuses
+            .saturating_add(u64::from(output_reused));
+        Ok(PlanarSamples {
+            origin_x: config.macroblock_origin_x,
+            origin_y: config.macroblock_origin_y,
+            width: u32::try_from(macroblocks_x).map_err(|_| {
+                ReconstructionError::ArithmeticOverflow("sixteenth-resolution width conversion")
+            })?,
+            height: u32::try_from(macroblocks_y).map_err(|_| {
+                ReconstructionError::ArithmeticOverflow("sixteenth-resolution height conversion")
+            })?,
+            samples,
+        })
+    })())
+}
+
 fn validated_geometry<M: LowCoefficients>(
     macroblocks: &[M],
     config: &ReconstructionConfig,

@@ -29,7 +29,7 @@ pub use output::{DecodedSamplesMut, PlaneDescriptor};
 pub use output_policy::{AlphaFormatRequest, CropWindow, OutputBitDepth, OutputFormatRequest};
 pub use plan::{
     CoefficientArena, CoefficientPlane, MacroblockMetadata, PlanePlan, PredictionMode,
-    PreparedPlan, QuantizerSet, TileEdgeFlags, TilePlan,
+    PreparedPlan, QuantizerSet, TilePlan,
 };
 pub use rect::Rect;
 pub use report::{DecodeReport, DecodeStage, FallbackReason, StageExecutor, StageReport};

@@ -227,7 +227,7 @@ impl<'a> BandDecoder<'a> {
     ) -> Result<Self, TileDecodeError> {
         validate_decode_scope(parsed)?;
         validate_tile_count(plan)?;
-        let locations = tile_locations(parsed, plan, plan.tiles.len())?;
+        let locations = tile_locations(plan, plan.tiles.len())?;
         let columns = plan.info.tiles.column_widths.len().max(1);
         let tile_rows: Vec<Vec<usize>> = (0..plan.tiles.len())
             .collect::<Vec<_>>()

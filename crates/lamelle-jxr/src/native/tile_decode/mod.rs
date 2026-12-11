@@ -15,7 +15,7 @@ pub(crate) mod yuv;
 
 use crate::types::{
     BandPresence, ChromaSampling, CoefficientArena, CoefficientPlane, ColorFormat,
-    MacroblockMetadata, PreparedPlan, TileEdgeFlags,
+    MacroblockMetadata, PreparedPlan,
 };
 
 use crate::native::{ParsedCodestream, executor::Executor, metadata::internal_color};
@@ -76,7 +76,7 @@ fn decode_planes(
         macroblocks,
         planes,
     } = storage;
-    let locations = tile_locations(parsed, plan, plan.tiles.len())?;
+    let locations = tile_locations(plan, plan.tiles.len())?;
     let coefficient_count = coefficients.len();
     let writers = output::split_planes(coefficients, layouts, &plan.tiles)?;
     let decoded = dispatch::decode_packets(source, parsed, plan, &locations, writers, executor)?;
@@ -190,13 +190,8 @@ fn macroblock_capacity(metadata: &MacroblockMetadata) -> usize {
         metadata.coefficient_offsets.capacity(),
         metadata.quantizers.capacity(),
         metadata.bands.capacity(),
-        metadata.predictions.capacity(),
-        metadata.hp_predictions.capacity(),
-        metadata.tile_edges.capacity(),
         metadata.coded_x.capacity(),
         metadata.coded_y.capacity(),
-        metadata.output_x.capacity(),
-        metadata.output_y.capacity(),
     ]
     .into_iter()
     .min()
@@ -227,13 +222,8 @@ fn prepare_reusable_arena(
     metadata.coefficient_offsets.clear();
     metadata.quantizers.clear();
     metadata.bands.clear();
-    metadata.predictions.clear();
-    metadata.hp_predictions.clear();
-    metadata.tile_edges.clear();
     metadata.coded_x.clear();
     metadata.coded_y.clear();
-    metadata.output_x.clear();
-    metadata.output_y.clear();
     macro_rules! reserve_metadata {
         ($field:ident) => {
             if metadata.$field.capacity() < macroblock_count {
@@ -244,18 +234,12 @@ fn prepare_reusable_arena(
     reserve_metadata!(coefficient_offsets);
     reserve_metadata!(quantizers);
     reserve_metadata!(bands);
-    reserve_metadata!(predictions);
-    reserve_metadata!(hp_predictions);
-    reserve_metadata!(tile_edges);
     reserve_metadata!(coded_x);
     reserve_metadata!(coded_y);
-    reserve_metadata!(output_x);
-    reserve_metadata!(output_y);
     reused
 }
 
 fn tile_locations(
-    parsed: &ParsedCodestream,
     plan: &PreparedPlan,
     expected_tiles: usize,
 ) -> Result<Vec<TileLocation>, TileDecodeError> {
@@ -270,9 +254,6 @@ fn tile_locations(
                 global_y,
                 width: tile_width,
                 height: tile_height,
-                hard: grid.hard_tiles,
-                margin_left: u32::from(parsed.headers.image.margins[1]),
-                margin_top: u32::from(parsed.headers.image.margins[0]),
             });
             global_x = global_x
                 .checked_add(tile_width)
@@ -329,9 +310,6 @@ struct TileLocation {
     global_y: u32,
     width: u32,
     height: u32,
-    hard: bool,
-    margin_left: u32,
-    margin_top: u32,
 }
 
 /// Coefficients a macroblock of a component of `block_count` blocks stores
@@ -376,24 +354,4 @@ pub(crate) const fn component_geometry(color: ColorFormat, component: usize) -> 
             rows: 4,
         },
     }
-}
-
-fn tile_edges(x: usize, y: usize, width: usize, height: usize, hard: bool) -> TileEdgeFlags {
-    let mut edges = TileEdgeFlags::default();
-    if x == 0 {
-        edges = edges.union(TileEdgeFlags::LEFT);
-    }
-    if y == 0 {
-        edges = edges.union(TileEdgeFlags::TOP);
-    }
-    if x + 1 == width {
-        edges = edges.union(TileEdgeFlags::RIGHT);
-    }
-    if y + 1 == height {
-        edges = edges.union(TileEdgeFlags::BOTTOM);
-    }
-    if hard {
-        edges = edges.union(TileEdgeFlags::HARD_TILE);
-    }
-    edges
 }

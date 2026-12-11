@@ -224,6 +224,23 @@ fn reconstruct_component(
     let blocks = [source.plane.block_columns, source.plane.block_rows];
     let config = window.config(blocks, scale_after_first_transform, plan);
     let count = window.columns() * window.rows();
+    if plan.scale == DecodeScale::Sixteenth {
+        let columns = window.columns();
+        let direct = crate::native::reconstruct::pipeline::reconstruct_sixteenth_dc(
+            &config,
+            cpu,
+            &mut workspace.pipeline,
+            count,
+            |index| {
+                source
+                    .dc(index % columns, index / columns)
+                    .map_err(|_| ReconstructionError::InvalidPlaneGeometry("arena macroblock"))
+            },
+        );
+        if let Some(result) = direct {
+            return result.map_err(|error| map_reconstruction_error(&error));
+        }
+    }
     let reused = workspace.macroblocks.capacity() >= count;
     workspace.macroblocks.clear();
     for y in 0..window.rows() {
@@ -350,6 +367,36 @@ pub(super) struct BandPlane<'a> {
 }
 
 impl BandPlane<'_> {
+    /// The quantized DC coefficient and the DC step of the macroblock in column `x` of macroblock
+    /// row `y`.
+    #[inline]
+    fn dc(&self, x: usize, y: usize) -> Result<(i32, u32), JxrError> {
+        let band = self.band;
+        let missing = || JxrError::new(JxrErrorKind::InvalidSyntax, "macroblock coefficients");
+        let local = *band
+            .positions
+            .get((y - band.rows.start) * band.columns + x)
+            .ok_or_else(missing)?;
+        let index = self.plane.macroblock_offset + local as usize;
+        let arena = band.arena;
+        let offset = usize::try_from(
+            *arena
+                .macroblocks
+                .coefficient_offsets
+                .get(index)
+                .ok_or_else(missing)?,
+        )
+        .map_err(|_| missing())?;
+        let step = arena
+            .macroblocks
+            .quantizers
+            .get(index)
+            .ok_or_else(missing)?
+            .dc;
+        // the DC is the first coefficient a macroblock stores, whatever its bands
+        Ok((*arena.coefficients.get(offset).ok_or_else(missing)?, step))
+    }
+
     /// The low bands of the macroblock in column `x` of macroblock row `y`.
     fn unpack_low(
         &self,
