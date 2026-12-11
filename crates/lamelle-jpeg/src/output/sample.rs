@@ -165,6 +165,8 @@ impl Sample for u8 {
         };
         match kernel(luma, cb, cr, out) {
             0 => false,
+            // a row the kernel did whole (most rows) needs no call
+            done if done == luma.len() => true,
             done => rows::ycc_upsampled_rest(luma, [cb, cr], two_rows, done, out, format),
         }
     }
