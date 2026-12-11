@@ -690,6 +690,8 @@ pub(super) fn run(sequences: &mut Sequences<'_>, buffers: &Buffers<'_>) {
         );
     }
 
+    // `step!` tells a special sequence (its match start negative) by the carry of `add rcx, rdi`
+    // on the sign-extended start: there is one only from an output at 2 GiB or more.
     if buffers.out.addr() >= 1 << 31
         && crate::simd::Isa::current() == crate::simd::Isa::Avx2
         && is_x86_feature_detected!("avx2")
