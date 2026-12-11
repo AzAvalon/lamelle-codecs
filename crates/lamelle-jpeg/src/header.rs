@@ -38,8 +38,9 @@ pub struct Header {
     pub coding: Coding,
     pub arithmetic: bool,
     pub color: ColorCoding,
-    /// MCUs between restart markers, 0 for none: as the last DRI segment before the first scan
-    /// (or the tables of [`crate::Decoder::set_tables`]) says.
+    /// MCUs between restart markers, 0 for none: as the last DRI segment between SOI and the
+    /// first scan says. As in libjpeg, each SOI resets it: a DRI segment in the tables of
+    /// [`crate::Decoder::set_tables`] does not carry over.
     pub restart_interval: u16,
     /// Whether the file has a JFIF marker (APP0), which makes three components YCbCr.
     pub jfif: bool,

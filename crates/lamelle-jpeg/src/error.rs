@@ -18,7 +18,10 @@ pub enum Error {
     InvalidCoefficient,
     MissingScan,
     TooManyScans,
-    /// A valid JPEG file of a kind this decoder does not read (12-bit, some sampling factors).
+    /// A valid JPEG file, or a way to decode it, that this decoder does not read: arithmetic-coded
+    /// lossless (SOF11); lossless YCbCr or YCCK into pixels; CMYK or YCCK into gray pixels, or
+    /// of more than 8 bits; scaled decoding of more than 8 bits, or into planes; some sampling
+    /// factors.
     Unsupported,
     InvalidSize,
     InvalidBufferSize,

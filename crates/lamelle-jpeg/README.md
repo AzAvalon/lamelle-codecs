@@ -21,8 +21,9 @@ decoder.decode_into(&tile, &DecodeOptions::new(PixelFormat::Rgb), &mut pixels, s
 ```
 
 It reads baseline, extended, progressive, arithmetic-coded and lossless JPEG, with any
-sampling factors libjpeg-turbo accepts. It writes RGB, RGBA or gray pixels, at full size or
-scaled by 1/8 to 7/8. The colour transform comes from the file's markers, as in libjpeg, or
+sampling factors libjpeg-turbo accepts. Arithmetic-coded lossless (SOF11), and lossless YCbCr
+into pixels (its planes decode), are `Error::Unsupported`. It writes RGB, RGBA or gray pixels,
+at full size or scaled by 1/8 to 7/8. The colour transform comes from the file's markers, as in libjpeg, or
 from you: `ColorTransform::None` takes three components as R, G and B, as Aperio's RGB tiles
 need. Coefficients too large for any 8-bit sample (which no encoder writes, and where
 libjpeg-turbo's own results differ between processors) give the same pixels on every processor,
