@@ -49,12 +49,15 @@ impl Scale {
     }
 }
 
-/// Bounds on what a decode may take, checked from the headers before anything is allocated.
+/// Bounds on what a decode may take, checked from the headers before the decode allocates for the
+/// image. Reading the headers takes memory in proportion to the input, before these are checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// Most pixels of the full image (width × height).
     pub max_pixels: u64,
-    /// Most bytes the decoder may allocate for its own work (not counting the output buffer).
+    /// Most bytes of each of the two largest needs of a decode, checked one by one: the decoded
+    /// picture, and the coefficients of the tiles the decode reads. The rows of samples a decode
+    /// works on, a few for each strip, are not counted.
     pub max_memory: u64,
 }
 

@@ -72,11 +72,12 @@ fn run_one_by_one(
     reader: &mut Reader<'_>,
     literals: [&[u8]; 2],
     destination: &mut Destination<'_, '_>,
+    kept: &mut KeptEntries,
 ) -> Result<(usize, usize)> {
     let mut positions = (0, destination.position());
     let mut batch = [Sequence::default(); BATCH];
     // For a few, the entries are not worth making.
-    let entries = (reader.left >= BATCH).then(|| entries_of(reader.tables));
+    let entries = (reader.left >= BATCH).then(|| kept.of(reader.tables));
     loop {
         let count = match &entries {
             Some(entries) => decode_batch(reader, entries, &mut batch),
@@ -103,27 +104,52 @@ fn run_one_by_one(
     }
 }
 
-/// The entries of `tables`, for the states that they have.
-fn entries_of([literal_lengths, offsets, match_lengths]: [&Tables; 3]) -> Box<Entries> {
-    fn fill(to: &mut [Entry], tables: &Tables, kind: usize) {
-        let states = 1usize << tables.log(kind);
-        for (state, entry) in to.iter_mut().enumerate().take(states) {
-            *entry = Entry::new(tables.row(kind, state), kind);
-        }
+/// The entries of the tables of the last blocks, kept from one block and one frame to the next
+/// while the tables stay the same.
+#[derive(Default)]
+pub(crate) struct KeptEntries {
+    entries: Option<Box<Entries>>,
+    /// By kind: the address of the tables that the entries are of, 0 for none.
+    of: [usize; 3],
+}
+
+impl KeptEntries {
+    /// The tables of `kind` that the block decoder owns change.
+    pub(crate) fn forget(&mut self, kind: usize) {
+        *self.of.at_mut(kind) = 0;
     }
-    let mut entries = Box::new(Entries {
-        literal_lengths: [Entry::default(); _],
-        offsets: [Entry::default(); _],
-        match_lengths: [Entry::default(); _],
-    });
-    fill(
-        &mut entries.literal_lengths,
-        literal_lengths,
-        LITERAL_LENGTH,
-    );
-    fill(&mut entries.offsets, offsets, OFFSET);
-    fill(&mut entries.match_lengths, match_lengths, MATCH_LENGTH);
-    entries
+
+    /// The entries of `tables`, for the states that they have. Those of a kind whose tables are
+    /// the same as last time are kept.
+    fn of(&mut self, tables: [&Tables; 3]) -> &Entries {
+        let entries = self.entries.get_or_insert_with(|| {
+            Box::new(Entries {
+                literal_lengths: [Entry::default(); _],
+                offsets: [Entry::default(); _],
+                match_lengths: [Entry::default(); _],
+            })
+        });
+        for (kind, tables) in [LITERAL_LENGTH, OFFSET, MATCH_LENGTH]
+            .into_iter()
+            .zip(tables)
+        {
+            let address = core::ptr::from_ref(tables).addr();
+            if *self.of.at(kind) == address {
+                continue;
+            }
+            let to: &mut [Entry] = match kind {
+                LITERAL_LENGTH => &mut entries.literal_lengths,
+                OFFSET => &mut entries.offsets,
+                _ => &mut entries.match_lengths,
+            };
+            let states = 1usize << tables.log(kind);
+            for (state, entry) in to.iter_mut().enumerate().take(states) {
+                *entry = Entry::new(tables.row(kind, state), kind);
+            }
+            *self.of.at_mut(kind) = address;
+        }
+        entries
+    }
 }
 
 /// How many sequences are decoded before they are written. Decoding ahead does not change what
@@ -348,6 +374,7 @@ pub(crate) fn run_sequences(
     (padded, literal_count): (&[u8], usize),
     repeat_offsets: &mut [u32; 3],
     destination: &mut Destination<'_, '_>,
+    kept: &mut KeptEntries,
 ) -> Result<(usize, usize)> {
     debug_assert!(padded.len() <= literal_count + LITERALS_PADDING);
     let literals = [padded, padded.get(..literal_count).ok_or(Error::Internal)?];
@@ -362,7 +389,7 @@ pub(crate) fn run_sequences(
     let (result, mut reader) = (None, reader);
     let result = match result {
         Some(result) => result,
-        None => run_one_by_one(&mut reader, literals, destination),
+        None => run_one_by_one(&mut reader, literals, destination, kept),
     };
     match (result, reader.bits_left() - 8 * start as isize) {
         (Ok((used_literals, end)), 0) => {
@@ -374,7 +401,7 @@ pub(crate) fn run_sequences(
         (Ok(_) | Err(Error::CorruptionDetected | Error::DstSizeTooSmall), _) => {
             let stream = (src.get(start..).ok_or(Error::Internal)?, end - 8 * start);
             let mut reader = Reader::new(tables, stream, count, *repeat_offsets);
-            run_one_by_one(&mut reader, literals, destination)?;
+            run_one_by_one(&mut reader, literals, destination, kept)?;
             Err(Error::CorruptionDetected)
         }
         (Err(error), _) => Err(error),

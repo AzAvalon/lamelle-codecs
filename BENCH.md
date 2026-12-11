@@ -23,9 +23,9 @@ artifacts, and on the benchmark site.
   `target-cpu=x86-64-v3` on x86-64, the Graviton2 features on arm64. WebAssembly is
   wasm32-wasip1, built with simd128, with simd128 and relaxed-simd, and with neither.
 - **Decoders:** lamelle-jpeg, which picks its vector kernels at run time, and the same capped at
-  its scalar code. libjpeg-turbo 3.2.1 through the turbojpeg crate (1.5.1), which is how lamelle
-  uses it today, and the same libjpeg-turbo built as a C library (CMake Release) and called from
-  a small C program. zune-jpeg 0.5.15 and petunia-jpeg 0.1.2. Bun's JPEG decoder at commit
+  its scalar code. libjpeg-turbo 3.1.0 through the turbojpeg crate (1.5.1, which builds the copy
+  that turbojpeg-sys 1.2.0 bundles), which is how lamelle uses it today, and libjpeg-turbo 3.2.1
+  built as a C library (CMake Release) and called from a small C program. zune-jpeg 0.5.15 and petunia-jpeg 0.1.2. Bun's JPEG decoder at commit
   95ba2136 (Rust nightly-2026-11-14, fat LTO, `target-cpu=x86-64-v3` on x86-64).
 - **Method:** every decoder decodes each corpus to RGB, into a buffer the caller owns, with all
   the files in memory. The run is pinned to one core whose SMT sibling stays idle. Each

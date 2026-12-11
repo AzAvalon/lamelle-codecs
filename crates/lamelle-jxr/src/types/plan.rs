@@ -169,7 +169,6 @@ pub struct PreparedPlan {
     pub primary: PlanePlan,
     pub alpha: Option<PlanePlan>,
     pub tiles: Vec<TilePlan>,
-    pub reconstruction_region: Rect,
     /// Requested region in full-resolution source coordinates.
     pub output_region: Rect,
     /// Actual output region in the selected native-resolution coordinate grid.

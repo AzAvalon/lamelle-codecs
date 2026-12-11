@@ -133,19 +133,17 @@ mod x86 {
                 );
                 _mm256_shuffle_epi8(bytes, order)
             };
-            let (low, high) = target.split_at_mut(12);
-            // SAFETY: AVX2; `low` holds 12 bytes and the 16-byte store reaches 4 bytes into
-            // `high`, which the next store overwrites.
+            // Both stores through the pointer of all 28 bytes: the first writes 16 bytes from 0,
+            // of which the second overwrites the last 4 with its 16 from 12.
+            let target = target.as_mut_ptr();
+            // SAFETY: AVX2; bytes 0 to 15 of `target`.
             unsafe {
-                _mm_storeu_si128(
-                    low.as_mut_ptr().cast::<__m128i>(),
-                    _mm256_castsi256_si128(bytes),
-                )
+                _mm_storeu_si128(target.cast::<__m128i>(), _mm256_castsi256_si128(bytes));
             };
-            // SAFETY: AVX2; `high` holds 16 bytes.
+            // SAFETY: AVX2; bytes 12 to 27 of `target`.
             unsafe {
                 _mm_storeu_si128(
-                    high.as_mut_ptr().cast::<__m128i>(),
+                    target.add(12).cast::<__m128i>(),
                     _mm256_extracti128_si256::<1>(bytes),
                 );
             };

@@ -94,3 +94,13 @@ pub(crate) fn load16<S: Simd<L>, const L: usize>(s: S, row: &[u8], at: [usize; L
     }
     Some(s.load8(chunks))
 }
+
+/// Where the vector of `step` pixels starts that ends a row of `len` pixels done up to `done`:
+/// it overlaps the vector before, and starts on a pixel pair (that of a chroma sample), so it
+/// ends on the last pixel or the one before. A pixel's bytes depend on its position only, so
+/// those done again are the same. None if the row is done or narrower than a vector.
+#[inline(always)]
+pub(crate) fn last_vector(len: usize, step: usize, done: usize) -> Option<usize> {
+    let last = len.checked_sub(step)? & !1;
+    (done < len && last <= done).then_some(last)
+}

@@ -1,5 +1,6 @@
 //! The instruction set the kernels use: the best the processor has, chosen once, at most what
-//! `LAMELLE_JPEG_SIMD` allows (`scalar`, `sse2`, `avx2`, `neon`, `simd128`), for tests.
+//! `LAMELLE_JPEG_SIMD` allows, for tests: `scalar` on any processor, `sse2` on one with AVX2. Any
+//! other value leaves the best.
 
 use std::sync::OnceLock;
 
@@ -58,9 +59,11 @@ impl Isa {
         *CURRENT.get_or_init(|| {
             let best = Self::best();
             let cap = std::env::var("LAMELLE_JPEG_SIMD").ok();
+            // `scalar` anywhere, `sse2` below AVX2; the name of another family is no cap (the
+            // order of the variants is not an order across families: `sse2` is below `neon`).
             match cap.as_deref().and_then(Self::named) {
-                // Within one family: SSE2 below AVX2; any cap below what is there is honoured.
-                Some(cap) if cap < best && (cap == Self::Scalar || cap == Self::Sse2) => cap,
+                Some(Self::Scalar) => Self::Scalar,
+                Some(Self::Sse2) if best == Self::Avx2 => Self::Sse2,
                 _ => best,
             }
         })

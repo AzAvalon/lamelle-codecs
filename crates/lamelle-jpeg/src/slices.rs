@@ -25,13 +25,6 @@ pub(crate) fn fill_up<T: Copy>(vec: &mut Vec<T>, len: usize, value: T) -> Result
     Ok(())
 }
 
-#[inline(always)]
-pub(crate) fn filled<T: Copy>(len: usize, value: T) -> Result<Vec<T>> {
-    let mut vec = Vec::new();
-    fill_up(&mut vec, len, value)?;
-    Ok(vec)
-}
-
 /// Splits `0..len` into runs of at most `size`. Yields where each starts, and its length.
 pub(crate) fn batches(len: usize, size: usize) -> impl Iterator<Item = [usize; 2]> {
     let starts = (0..len).step_by(size);

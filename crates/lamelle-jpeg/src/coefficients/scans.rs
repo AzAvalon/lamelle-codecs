@@ -4,6 +4,7 @@ use crate::coefficients::block::{self, Block, Zigzag};
 use crate::coefficients::smoothing::{self, Accuracy, Progress};
 use crate::entropy::arithmetic::Arithmetic;
 use crate::entropy::bit_reader::Window;
+use crate::entropy::huffman::DecodeTables;
 use crate::entropy::lossless;
 use crate::entropy::progressive::{self, Progressive};
 use crate::entropy::scan::{EntropyDecoder, Layout, Region, Regions, Restarts};
@@ -35,6 +36,10 @@ pub(crate) struct Scratch {
     blocks: Vec<Block>,
     nonzero: Vec<u64>,
     step_tables: StepTables,
+    /// Those of progressive and lossless scans.
+    decode_tables: DecodeTables,
+    /// The rows of differences and samples of lossless scans.
+    lossless_rows: Vec<u16>,
 }
 
 /// Decodes the scans of one image into an [`Output`].
@@ -91,6 +96,9 @@ impl Coefficients {
         for strip in 0..strips {
             let components = frame.components().iter().zip(&mut output.planes);
             for (index, (component, plane)) in components.enumerate() {
+                if plane.is_unused() {
+                    continue;
+                }
                 let Grid { wide, high } = frame.size_in_blocks(*component);
                 let quant = wrapped(&quant.tables, index);
                 let row = |y| {
@@ -190,7 +198,7 @@ impl FrameDecoder<'_> {
         let is_only_scan = self.frame.process != Process::Progressive
             && self.first_scan.components().len() == self.frame.components().len();
         match (is_lossless, is_only_scan) {
-            (true, _) => self.decode_lossless(output, is_only_scan)?,
+            (true, _) => self.decode_lossless(output, is_only_scan, scratch)?,
             (false, true) => self.decode_only_scan(output, scratch)?,
             (false, false) => self.decode_scans(output, scratch)?,
         }
@@ -209,6 +217,7 @@ impl FrameDecoder<'_> {
         &mut self,
         output: &mut Output<'_, S>,
         is_only_scan: bool,
+        scratch: &mut Scratch,
     ) -> Result<()> {
         let mut missing = (1 << self.frame.components().len()) - 1;
         let mut scan = self.first_scan;
@@ -224,6 +233,7 @@ impl FrameDecoder<'_> {
                 output,
                 is_only_scan,
                 strict,
+                (&mut scratch.decode_tables, &mut scratch.lossless_rows),
             )?;
             if is_only_scan {
                 return Ok(());
@@ -332,14 +342,20 @@ impl FrameDecoder<'_> {
 
     /// Returns the last strip that the scan had data for.
     #[inline(never)]
-    fn decode_progressive(&mut self, scan: &Scan, all: &mut Coefficients) -> Result<usize> {
+    fn decode_progressive(
+        &mut self,
+        scan: &Scan,
+        all: &mut Coefficients,
+        decode_tables: &mut DecodeTables,
+    ) -> Result<usize> {
         let layout = Layout::new(&self.frame, scan)?;
         let Segments { input, tables, .. } = &mut self.segments;
         let mut restarts = Restarts::new(tables.restart_interval.into());
         let huffman_tables = if self.frame.is_arithmetic {
             None
         } else {
-            Some(progressive::tables_for(scan, tables)?)
+            progressive::prepare_tables(scan, tables, decode_tables)?;
+            Some(&*decode_tables)
         };
         fill_up(&mut all.blocks, all.regions.len, block::ZERO)?;
         fill_up(&mut all.nonzero, all.regions.len, 0)?;
@@ -440,7 +456,8 @@ impl FrameDecoder<'_> {
             quant.latch(&frame, &scan, &self.segments.tables)?;
             if frame.process == Process::Progressive {
                 progress.add(&scan);
-                last_strip_with_data = self.decode_progressive(&scan, all)?;
+                last_strip_with_data =
+                    self.decode_progressive(&scan, all, &mut scratch.decode_tables)?;
             } else {
                 self.run_sequential(&scan, Target::<'_, '_, S>::Coefficients(all), scratch)?;
             }

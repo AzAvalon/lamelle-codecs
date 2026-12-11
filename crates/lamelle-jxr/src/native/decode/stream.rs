@@ -19,7 +19,7 @@ use crate::native::{
     metadata::interpolates_chroma,
     output_format::ComponentPlane,
     reconstruct::{ChromaReconstructionConfig, ChromaStrip, ReconstructionSimd},
-    tile_decode::{BandDecoder, component_geometry},
+    tile_decode::{BandDecoder, ReaderPool, component_geometry},
 };
 
 use super::{
@@ -136,6 +136,8 @@ pub(super) struct StreamWorkspace {
     /// Coefficients of the band read while that one is reconstructed.
     pub(super) ahead: CoefficientArena,
     pub(super) reconstruction: ReconstructionWorkspace,
+    /// The storage of the tile readers.
+    pub(super) readers: ReaderPool,
 }
 
 /// How a stream uses the threads it is given.
@@ -269,7 +271,13 @@ impl<'a> PlaneStream<'a> {
             plan,
             ..
         } = codestream;
-        let mut decoder = BandDecoder::new(source, parsed, plan)
+        let StreamWorkspace {
+            arena,
+            ahead,
+            reconstruction,
+            readers,
+        } = workspace;
+        let mut decoder = BandDecoder::new(source, parsed, plan, readers)
             .map_err(|error| (Stage::Entropy, map_tile_error(&error)))?;
         decoder.restrict(rows.tile_rows.clone());
         Self::begin(
@@ -278,7 +286,8 @@ impl<'a> PlaneStream<'a> {
             rows,
             cpu,
             threads,
-            workspace,
+            [arena, ahead],
+            reconstruction,
         )
         .map_err(|error| (Stage::Reconstruction, error))
     }
@@ -297,13 +306,20 @@ impl<'a> PlaneStream<'a> {
             step: 2,
             executor: Executor::Sequential,
         };
+        let StreamWorkspace {
+            arena,
+            ahead,
+            reconstruction,
+            ..
+        } = workspace;
         Self::begin(
             BandSource::Kept(bands.iter()),
             codestream,
             rows,
             cpu,
             threads,
-            workspace,
+            [arena, ahead],
+            reconstruction,
         )
         .map_err(|error| (Stage::Reconstruction, error))
     }
@@ -314,7 +330,8 @@ impl<'a> PlaneStream<'a> {
         rows: StripRows,
         cpu: CpuCapabilities,
         threads: Threads,
-        workspace: &'a mut StreamWorkspace,
+        [arena, ahead]: [&'a mut CoefficientArena; 2],
+        reconstruction: &'a mut ReconstructionWorkspace,
     ) -> Result<Self, JxrError> {
         let Codestream {
             parsed,
@@ -325,11 +342,6 @@ impl<'a> PlaneStream<'a> {
         let primary = primary_component_count(plan)?;
         let planes = primary + usize::from(integrated_alpha);
         let window = Window::of_plan(plan)?;
-        let StreamWorkspace {
-            arena,
-            ahead,
-            reconstruction,
-        } = workspace;
         reconstruction.prepare(planes);
         let ReconstructionWorkspace {
             components,
@@ -675,8 +687,9 @@ pub(super) fn read_packets(
         ..
     } = codestream;
     let mut arena = CoefficientArena::default();
-    let mut decoder =
-        BandDecoder::new(source, parsed, plan).map_err(|error| map_tile_error(&error))?;
+    let mut readers = ReaderPool::default();
+    let mut decoder = BandDecoder::new(source, parsed, plan, &mut readers)
+        .map_err(|error| map_tile_error(&error))?;
     decoder.restrict(tile_rows);
     loop {
         match decoder.decode_band(1, &mut arena) {

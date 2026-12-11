@@ -373,3 +373,74 @@ fn the_window_of_a_prefix_is_limited() {
         assert_eq!(decoder.decode_into(&frame(log), &mut out), Ok(0), "{log}");
     }
 }
+
+/// A frame with a window of 1 KiB and no content size: 4 raw blocks of 1 KiB, then one sequence
+/// of 34 bytes 4 KiB back, beyond the window.
+fn far_match() -> (Vec<u8>, Vec<u8>) {
+    let mut state = 7u32;
+    let start: Vec<u8> = (0..4096)
+        .map(|_| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (state >> 24) as u8
+        })
+        .collect();
+    let mut frame = hex("28b52ffd 0000");
+    for block in start.chunks(1024) {
+        frame.extend(hex("002000"));
+        frame.extend(block);
+    }
+    // no literals, one sequence: offset code 12 with 3 in its bits, match length code 31
+    frame.extend(hex("450000 00 01 54 000c1f 0310"));
+    let content = [&start[..], &start[..34]].concat();
+    (frame, content)
+}
+
+#[test]
+fn a_prefix_takes_the_matches_that_the_whole_frame_takes() {
+    let (frame, content) = far_match();
+    assert_eq!(at_once(&frame, 8192), Ok(content.clone()));
+    #[cfg(not(target_family = "wasm"))]
+    assert_eq!(
+        zstd::bulk::decompress(&frame, 8192).ok(),
+        Some(content.clone())
+    );
+    for len in [4097, 4100, 4129] {
+        let mut out = vec![0; len];
+        let result = Decoder::new().decode_prefix_into(&frame, &mut out);
+        assert_eq!(result, Ok(len), "{len}");
+        assert_eq!(out, content[..len], "{len}");
+    }
+}
+
+#[test]
+fn raw_and_rle_blocks_over_the_maximum_are_refused() {
+    // a window of 1 KiB and no content size, then a last block of 4 KiB: raw, or RLE
+    let raw = [&hex("28b52ffd 0000 018000")[..], &[7; 4096]].concat();
+    let rle = hex("28b52ffd 0000 038000 09");
+    for frame in [raw, rle] {
+        assert_eq!(at_once(&frame, 8192), Err(Error::CorruptionDetected));
+        #[cfg(not(target_family = "wasm"))]
+        assert!(zstd::bulk::decompress(&frame, 8192).is_err());
+        let mut out = vec![0; 2048];
+        let result = Decoder::new().decode_prefix_into(&frame, &mut out);
+        assert_eq!(result, Err(Error::CorruptionDetected));
+    }
+}
+
+#[test]
+fn decode_to_vec_gives_the_error_of_decode_into() {
+    // a window of 1 KiB, then a compressed block of 4 literals and a match of 1027 bytes: over
+    // the maximum, and over the 1 KiB that the headers bound the content to
+    let frame = hex("28b52ffd 0000 4d0000 2161 01 54 04022e 0010");
+    assert_eq!(at_once(&frame, 1 << 20), Err(Error::CorruptionDetected));
+    #[cfg(not(target_family = "wasm"))]
+    assert!(zstd::bulk::decompress(&frame, 1 << 20).is_err());
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frame, 1 << 20),
+        Err(Error::CorruptionDetected)
+    );
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frame, 1030),
+        Err(Error::DstSizeTooSmall)
+    );
+}

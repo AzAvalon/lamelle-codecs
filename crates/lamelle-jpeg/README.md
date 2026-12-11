@@ -21,8 +21,9 @@ decoder.decode_into(&tile, &DecodeOptions::new(PixelFormat::Rgb), &mut pixels, s
 ```
 
 It reads baseline, extended, progressive, arithmetic-coded and lossless JPEG, with any
-sampling factors libjpeg-turbo accepts. It writes RGB, RGBA or gray pixels, at full size or
-scaled by 1/8 to 7/8. The colour transform comes from the file's markers, as in libjpeg, or
+sampling factors libjpeg-turbo accepts. Arithmetic-coded lossless (SOF11), and lossless YCbCr
+into pixels (its planes decode), are `Error::Unsupported`. It writes RGB, RGBA or gray pixels,
+at full size or scaled by 1/8 to 7/8. The colour transform comes from the file's markers, as in libjpeg, or
 from you: `ColorTransform::None` takes three components as R, G and B, as Aperio's RGB tiles
 need. Coefficients too large for any 8-bit sample (which no encoder writes, and where
 libjpeg-turbo's own results differ between processors) give the same pixels on every processor,
@@ -37,7 +38,10 @@ colour conversion, as TurboJPEG's `tj3DecompressToYUVPlanes8`.
 `read_header` reads the headers only: size, components, sampling, precision, coding, restart
 interval and colour markers. Decoding is strict by default: scan data that ends early or is
 corrupt is an error, where libjpeg-turbo warns and fills the rest with grey;
-`DecodeOptions::with_strict(false)` gives libjpeg-turbo's image. `with_max_frame` refuses a
+`DecodeOptions::with_strict(false)` gives libjpeg-turbo's image. Arithmetic-coded data that ends
+early is not an error: encoders leave out its last zero bytes, and the rest decodes from zeros, as
+in libjpeg-turbo, which does not warn. So a few hundred bytes of it can make a frame of hundreds
+of megapixels, which takes as long to decode as in libjpeg-turbo. `with_max_frame` refuses a
 frame larger than the tile you expect, and `Limits` bound the pixels and the memory a decode may
 take before anything is allocated. A block of restart segments rebuilt as a stream of its own,
 as NDPI and VMS readers do, decodes like any other stream.

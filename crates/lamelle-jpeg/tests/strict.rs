@@ -58,7 +58,13 @@ fn scan_data_cut_short_is_an_error() {
         let got = decode_with(&mut decoder, &cut, &strict());
         if name.contains("arithmetic") {
             // the arithmetic decoder reads zeros past the data, as in libjpeg, which does not
-            // warn: only a code it cannot decode shows
+            // warn (encoders leave out the last zero bytes): only a code it cannot decode shows
+            let lenient = decode_with(&mut decoder, &cut, &lenient());
+            assert!(lenient.is_ok(), "{name}: {lenient:?}");
+            assert!(
+                got == lenient || got == Err(Error::CorruptData),
+                "{name}: {got:?}"
+            );
             continue;
         }
         // a progressive file may be cut in the headers of a later scan
@@ -157,6 +163,39 @@ fn a_large_frame_with_little_data_is_refused_before_allocating() {
         decoder.decode_into(&data, &options.with_max_frame(512, 512), &mut out, 8000),
         Err(Error::FrameTooLarge)
     );
+}
+
+/// Arithmetic-coded data that ends early decodes on from zeros, as in libjpeg-turbo, which does
+/// not warn: the zeros make an image, not grey. Stopping where the data ends would change it; a
+/// large frame of such scans takes as long as in libjpeg-turbo, and only the limits bound it.
+#[test]
+fn arithmetic_data_decodes_on_from_zeros() {
+    let mut data = read("odd-420-progressive-arithmetic.jpg");
+    common::patch_frame_size(&mut data, 64, 64);
+    let start = first_scan_data(&data);
+    let mut stream = data[..data[..start]
+        .windows(2)
+        .rposition(|it| it == [0xFF, 0xDA])
+        .unwrap()]
+        .to_vec();
+    // each scan header, then 2 bytes of data
+    let mut at = stream.len();
+    while let Some(sos) = data[at..].windows(2).position(|it| it == [0xFF, 0xDA]) {
+        let header = at + sos;
+        let len = usize::from(u16::from_be_bytes([data[header + 2], data[header + 3]]));
+        stream.extend_from_slice(&data[header..header + 2 + len]);
+        stream.extend_from_slice(&[0, 0]);
+        at = header + 2 + len;
+    }
+    stream.extend_from_slice(&[0xFF, 0xD9]);
+    assert_eq!(stream.len(), 315);
+    let mut decoder = Decoder::new();
+    let options = DecodeOptions::new(PixelFormat::Gray);
+    let strict = decode_with(&mut decoder, &stream, &options).unwrap();
+    // the pixels of libjpeg-turbo 3.1.0 (tj3Decompress8, which stops on no warning), as FNV-1a 64
+    assert_eq!(fnv1a64(&strict), 0x5adf_33a7_8fef_f270);
+    let lenient = decode_with(&mut decoder, &stream, &options.with_strict(false));
+    assert_eq!(lenient, Ok(strict));
 }
 
 /// libjpeg-turbo reads an MCU of a sequential Huffman scan with decode_mcu_fast() when the scan

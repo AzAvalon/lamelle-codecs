@@ -1,5 +1,5 @@
 //! The fuzz targets' seeds and past failures (fuzz/seeds, fuzz/regressions) through the `decode`
-//! entry point, as the fuzzer runs it, and the fixtures with every mode byte.
+//! and `region` entry points, as the fuzzer runs them, and the fixtures with every mode byte.
 #![cfg(feature = "fuzzing")]
 #![allow(clippy::unwrap_used)]
 
@@ -31,6 +31,11 @@ fn seeds_and_regressions() {
     ] {
         for input in inputs(dir) {
             lamelle_jxr::fuzzing::decode(&input);
+        }
+    }
+    for dir in ["fuzz/seeds/region", "fuzz/regressions/region"] {
+        for input in inputs(dir) {
+            lamelle_jxr::fuzzing::region(&input);
         }
     }
 }

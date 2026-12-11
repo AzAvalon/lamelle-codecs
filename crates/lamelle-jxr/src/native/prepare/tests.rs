@@ -5,8 +5,7 @@ use crate::types::{
 
 use super::{
     coefficients_per_macroblock, host_output_bytes, indexed_tile_packet_ranges,
-    interpolates_chroma, native_output_region, reconstruction_bounds, reconstruction_region,
-    should_prepare_alpha,
+    interpolates_chroma, native_output_region, reconstruction_bounds, should_prepare_alpha,
 };
 
 #[test]
@@ -19,7 +18,7 @@ fn coded_region_bounds_include_overlap_and_chroma_halos() {
     };
     let bounds = |overlap, internal, output, scale| {
         let interpolated = interpolates_chroma(internal, output, scale);
-        reconstruction_bounds([8, 0], [8, 8], overlap, interpolated, region).unwrap()
+        reconstruction_bounds([8, 0], [8, 8], overlap, interpolated, scale, region).unwrap()
     };
     assert_eq!(
         bounds(OverlapMode::One, 0, 0, DecodeScale::Full),
@@ -43,9 +42,14 @@ fn coded_region_bounds_include_overlap_and_chroma_halos() {
         bounds(OverlapMode::None, 1, 1, DecodeScale::Full),
         [3, 1, 4, 2]
     );
+    // A reduced decode with overlap: two macroblocks on each side.
     assert_eq!(
         bounds(OverlapMode::One, 1, 7, DecodeScale::Sixteenth),
-        [2, 0, 5, 3]
+        [1, 0, 6, 4]
+    );
+    assert_eq!(
+        bounds(OverlapMode::Two, 0, 0, DecodeScale::Quarter),
+        [1, 0, 6, 4]
     );
 }
 
@@ -95,29 +99,6 @@ fn coefficient_accounting_matches_normative_macroblock_shapes() {
     assert_eq!(
         coefficients_per_macroblock(ColorFormat::NComponent(5), BandPresence::NoFlexbits),
         5 * 256
-    );
-}
-
-#[test]
-fn overlap_region_includes_one_macroblock_halo() {
-    let region = reconstruction_region(
-        Rect {
-            x: 32,
-            y: 32,
-            w: 16,
-            h: 16,
-        },
-        (128, 128),
-        OverlapMode::One,
-    );
-    assert_eq!(
-        region,
-        Rect {
-            x: 16,
-            y: 16,
-            w: 48,
-            h: 48,
-        }
     );
 }
 

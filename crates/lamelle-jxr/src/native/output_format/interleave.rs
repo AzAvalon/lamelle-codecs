@@ -14,7 +14,7 @@ use crate::types::{ChannelLayout, ColorFormat, PixelFormat};
 use super::{
     OutputBitDepth,
     color::inverse_yuv_lanes,
-    packing::{FormatContext, layout},
+    packing::{FormatContext, layout, strided_length},
     scaling::ChannelScale,
 };
 
@@ -154,18 +154,21 @@ pub(super) fn try_store<T: InterleavedSample>(
         return false;
     };
     let channels = shape.channels();
-    if output.len() != plan.width * context.height * channels {
+    let row_length = plan.width * channels;
+    if row_length != context.row
+        || output.len() != strided_length(context.height, row_length, context.stride)
+    {
         return false;
     }
     if plan.width == 0 || context.height == 0 {
         return true;
     }
     let rows_per_task = (PIXELS_PER_TASK / plan.width).max(1);
-    let row_length = plan.width * channels;
     let store_task = |task: usize, rows: &mut [T]| {
-        rows.chunks_exact_mut(row_length)
+        rows.chunks_mut(context.stride)
             .enumerate()
             .fold(0, |bits, (row, destination)| {
+                let destination = &mut destination[..row_length];
                 bits | store_row(plan, shape, task * rows_per_task + row, destination)
             })
     };
@@ -175,7 +178,7 @@ pub(super) fn try_store<T: InterleavedSample>(
         .if_worth(plan.width * context.height >= PIXELS_PER_TASK * 4)
         .fold_chunks(
             output,
-            rows_per_task * row_length,
+            rows_per_task * context.stride,
             0,
             store_task,
             |left, right| left | right,

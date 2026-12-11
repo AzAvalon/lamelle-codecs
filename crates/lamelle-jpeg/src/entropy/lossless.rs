@@ -4,7 +4,7 @@ use crate::entropy::bit_reader::Window;
 use crate::entropy::huffman::{Alphabet, DecodeTables, MAX_QUICK_LENGTH, QUICK_CODES_IN_REFILL};
 use crate::entropy::scan::{Layout, Region, Regions, Restarts};
 use crate::output::{Output, Sample};
-use crate::slices::filled;
+use crate::slices::fill_up;
 use crate::syntax::scan_header::Scan;
 use crate::syntax::segments::Segments;
 use crate::{Error, Result};
@@ -60,6 +60,7 @@ pub(crate) fn decode_scan<S: Sample>(
     output: &mut Output<'_, S>,
     is_only_scan: bool,
     strict: bool,
+    (decode_tables, rows): (&mut DecodeTables, &mut Vec<u16>),
 ) -> Result<()> {
     // In strict decoding, data that ran out or is corrupt is an error (libjpeg warns).
     let check = |window: &Window<'_, '_>, bits| {
@@ -80,8 +81,8 @@ pub(crate) fn decode_scan<S: Sample>(
     let mut restarts = Restarts::new(interval / layout.mcus.wide);
 
     let numbers = scan.components().iter().map(|it| it.dc_table);
-    let shared_tables = DecodeTables::new(numbers, &tables.dc, Alphabet::Lossless)?;
-    let tables = shared_tables.by_component()?;
+    decode_tables.prepare(numbers, &tables.dc, Alphabet::Lossless)?;
+    let tables = decode_tables.by_component()?;
     let from_zeros = tables.map(|table| table.search(0).value(0) as u16);
 
     if !is_only_scan {
@@ -94,7 +95,9 @@ pub(crate) fn decode_scan<S: Sample>(
     // For each component: the differences of a row of MCUs, then the previous row of samples.
     let parts = layout.parts().iter();
     let regions = Regions::new(parts.map(|it| [it.index, layout.mcus.wide * it.h, it.v + 1]));
-    let mut rows = filled(regions.len, 0u16)?;
+    rows.clear();
+    fill_up(rows, regions.len, 0)?;
+    let rows = rows.as_mut_slice();
     let slots = layout.slots(&regions);
 
     let middle = 1 << (precision - scan.al - 1);
@@ -117,7 +120,7 @@ pub(crate) fn decode_scan<S: Sample>(
                     let quick = table.quick(bits.peek());
                     if until_refill == 0 {
                         if !window.has_data(bits) {
-                            *slot.of(&mut rows, mcu)? = slot.pick(&from_zeros);
+                            *slot.of(rows, mcu)? = slot.pick(&from_zeros);
                             continue;
                         }
                         bits.ensure_margin(&mut window);
@@ -125,8 +128,7 @@ pub(crate) fn decode_scan<S: Sample>(
                         until_refill = QUICK_CODES_IN_REFILL;
                     }
                     until_refill -= 1;
-                    *slot.of(&mut rows, mcu)? = if (1..=MAX_QUICK_LENGTH).contains(&quick.length())
-                    {
+                    *slot.of(rows, mcu)? = if (1..=MAX_QUICK_LENGTH).contains(&quick.length()) {
                         quick.value(quick.take(&mut bits)) as u16
                     } else {
                         bits.refill(&window);

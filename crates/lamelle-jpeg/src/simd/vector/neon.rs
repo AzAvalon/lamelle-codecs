@@ -276,6 +276,7 @@ impl Simd<1> for Neon {
         out: &mut [u8],
         [start]: [usize; 1],
     ) -> bool {
+        const { assert!(BYTES == 3 || BYTES == 4) };
         let Some(to) = out.get_mut(start..).and_then(|it| it.get_mut(..8 * BYTES)) else {
             return false;
         };

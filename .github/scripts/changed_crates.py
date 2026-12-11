@@ -20,6 +20,8 @@ Outputs:
           crates/<crate>/fuzz/Cargo.toml)
   bench   "true" when the bench crate (bench/) is to be linted: the change touches it or a
           crate it builds on
+  audit   "true" when cargo-deny is to run (`make audit`): the change touches a Cargo manifest,
+          a Cargo.lock or deny.toml
 """
 
 import argparse
@@ -38,9 +40,10 @@ IGNORED = (
     re.compile(r"[^/]+\.md"),  # README, BENCH, NOTICE... at the root
     re.compile(r"(LICENSE-.*|SECURITY\.md|\.releaserc|renovate\.json|\.sonarcloud\.properties)"),
     re.compile(r"\.github/(ISSUE_TEMPLATE/.*|CODEOWNERS|pull_request_template\.md)"),
-    re.compile(r"\.github/workflows/(audit|bench|publish|release)\.yml"),
+    # run on no pull request (nightly) or by none of the crates' jobs
+    re.compile(r"\.github/workflows/(bench|nightly|publish|release)\.yml"),
     re.compile(r"(bench|licenses)/.*"),
-    re.compile(r"deny\.toml"),  # cargo-deny only (audit.yml)
+    re.compile(r"deny\.toml"),  # cargo-deny only (the audit output)
 )
 CRATE = re.compile(r"crates/([^/]+)/.*")
 
@@ -170,6 +173,12 @@ def bench_touched(paths: list[str], crates: list[str]) -> bool:
     return bool(crates) or any(p.startswith("bench/") for p in paths)
 
 
+def audit_touched(paths: list[str]) -> bool:
+    """cargo-deny reads the Cargo manifests, the lock files and deny.toml."""
+    return any(p == "deny.toml" or p.rsplit("/", 1)[-1] in ("Cargo.toml", "Cargo.lock")
+               for p in paths)
+
+
 def fuzz_targets(root: Path, crates: list[str]) -> list[dict[str, str]]:
     """The cargo-fuzz targets ([[bin]] names) of each crate's fuzz/Cargo.toml."""
     out = []
@@ -216,6 +225,7 @@ def main() -> None:
         "list": " ".join(crates),
         "fuzz": json.dumps(fuzz_targets(args.root, crates)),
         "bench": str(paths is None or bench_touched(paths, crates)).lower(),
+        "audit": str(paths is None or audit_touched(paths)).lower(),
     }
     sink = os.environ.get("GITHUB_OUTPUT")
     with open(sink, "a") if sink else sys.stdout as f:

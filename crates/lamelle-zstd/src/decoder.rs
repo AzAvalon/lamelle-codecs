@@ -4,10 +4,18 @@ use crate::block::BlockDecoder;
 use crate::destination::{Destination, OVERSHOOT};
 use crate::error::{Error, Result};
 use crate::format::BlockType;
-use crate::frame::{BlockHeader, FrameHeader, Header, can_hold_headers, skippable_len};
+use crate::frame::{
+    BlockHeader, FrameHeader, Header, can_hold_headers, content_bound, skippable_len,
+};
 use crate::options::DecodeOptions;
 use crate::output::Output;
 use crate::xxhash::XxHash64;
+
+/// How many bytes before the content of a block the block decoder gets (fewer for the first blocks
+/// of a frame: the magic number, a header of 2 bytes and the block header make 9). The sequence
+/// kernels load up to 56 bytes below where they read: with this, a block with few literals keeps
+/// them. A slice of a block and this still counts its bits in an `isize` on 32-bit targets.
+const BLOCK_LEAD: usize = 64;
 
 /// Decodes zstd frames into buffers of the caller. One decoder serves many inputs in turn (the
 /// tiles of a slide): it keeps its tables, so that decoding allocates nothing once a frame of
@@ -61,12 +69,12 @@ impl Decoder {
         self.decode(src, dst, false)
     }
 
-    /// Decodes the start of the content of `src` into `dst`, until `dst` is full or `src` ends,
-    /// and returns how many bytes it wrote. What follows is not looked at, and the checksum of a
+    /// Decodes the start of the content of `src` into `dst`, until `dst` is full (or holds
+    /// [`crate::Limits::max_output`] bytes) or `src` ends, and returns how many bytes it wrote. What follows is not looked at, and the checksum of a
     /// frame that does not end in `dst` is not verified. For streams cut at a known size, such as
     /// TIFF tiles.
     ///
-    /// The block where `dst` fills up is decoded behind a copy of the window that it refers to
+    /// The block where `dst` fills up is decoded behind a copy of what the frame wrote before it
     /// (at most `dst.len()` bytes): a frame whose window is over
     /// [`crate::Limits::max_window_log`] is refused before that.
     pub fn decode_prefix_into(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize> {
@@ -74,31 +82,49 @@ impl Decoder {
     }
 
     /// Decodes all of `src` into a new vector of at most `capacity` bytes (and
-    /// [`crate::Limits::max_output`]). Frames that do not declare their size may be decoded more
-    /// than once, into larger vectors.
+    /// [`crate::Limits::max_output`]). `src` is decoded once, into a vector as long as the headers
+    /// of its frames and blocks allow its content to be (declared sizes, raw and RLE blocks, and
+    /// the maximum for a compressed block) up to `capacity`, then truncated. A corrupt block that
+    /// would write past that bound is decoded again with all of `capacity`, for the error that
+    /// [`Self::decode_into`] gives with it.
+    ///
+    /// `capacity` is what bounds the memory against a decompression bomb (a few bytes of RLE
+    /// blocks declare gigabytes): with untrusted input, pass the most you accept, not
+    /// `usize::MAX`.
     pub fn decode_to_vec(&mut self, src: &[u8], capacity: usize) -> Result<Vec<u8>> {
         let most = capacity.min(self.options.limits.max_output);
-        let declared = crate::frame_content_size(src).ok().flatten();
-        let declared = declared.and_then(|it| usize::try_from(it).ok());
-        let mut len = declared
-            .unwrap_or_else(|| src.len().saturating_mul(4).max(64 << 10))
-            .min(most);
-        loop {
-            let mut out = Vec::new();
-            out.try_reserve_exact(len)?;
-            out.resize(len, 0);
-            match self.decode_into(src, &mut out) {
-                Ok(written) => {
-                    out.truncate(written);
-                    out.shrink_to_fit();
-                    return Ok(out);
-                }
-                Err(Error::DstSizeTooSmall) if len < most => {
-                    len = len.saturating_mul(2).min(most);
-                }
-                Err(error) => return Err(error),
-            }
+        // refused before anything is allocated, as `decode_into` refuses it
+        if let Ok(Header::Frame(header)) = Header::read(src)
+            && can_hold_headers(src)
+            && header.check_dictionary().is_ok()
+            && header
+                .content_size
+                .is_some_and(|it| usize::try_from(it).map_or(true, |it| it > most))
+        {
+            return Err(Error::DstSizeTooSmall);
         }
+        // Content fits in the bound; with less room than `most`, only the error can differ.
+        let len = content_bound(src).min(most);
+        let (mut out, written) = match self.decode_to_new(src, len) {
+            Err(Error::DstSizeTooSmall) if len < most => self.decode_to_new(src, most)?,
+            result => result?,
+        };
+        out.truncate(written);
+        // compressed blocks that are not full
+        if out.capacity() - written > written {
+            out.shrink_to_fit();
+        }
+        Ok(out)
+    }
+
+    /// Into a new vector of `len` bytes.
+    fn decode_to_new(&mut self, src: &[u8], len: usize) -> Result<(Vec<u8>, usize)> {
+        // Allocated zeroed (`calloc`: fresh pages are not written twice), once the allocator
+        // has said that it has room, so that a failure is an error.
+        Vec::<u8>::new().try_reserve_exact(len)?;
+        let mut out = vec![0; len];
+        let written = self.decode_into(src, &mut out)?;
+        Ok((out, written))
     }
 
     fn decode(&mut self, mut src: &[u8], dst: &mut [u8], is_prefix: bool) -> Result<usize> {
@@ -157,10 +183,20 @@ impl Decoder {
             {
                 return Err(Error::SrcSizeWrong);
             }
+            // a raw or RLE block over the maximum, which `decode_into` refuses where it has room
+            if is_prefix
+                && block.block_type() != BlockType::Compressed
+                && block.size() > header.block_len_max()
+            {
+                return Err(Error::CorruptionDetected);
+            }
             let written = out.written() - history_start;
-            let so_far = frame
-                .get(..frame.len() - rest.len())
-                .ok_or(Error::Internal)?;
+            // the block and the bytes before it, which the bit readers may load. Not the whole
+            // frame: they count bits from the start of this slice, and 8 times the length of a
+            // frame over 256 MiB overflows `isize` on 32-bit targets.
+            let end = frame.len() - rest.len();
+            let start = end.saturating_sub(content.len() + BLOCK_LEAD);
+            let so_far = frame.get(start..end).ok_or(Error::Internal)?;
             let room = out.room();
             let destination = Destination::new(out, header, written, room);
             let len = match self
@@ -199,8 +235,8 @@ impl Decoder {
         Ok((src, End::Complete))
     }
 
-    /// Decodes a block that does not fit in the room of `out` behind a copy of the window, and
-    /// appends as much as fits. Returns how many bytes that is.
+    /// Decodes a block that does not fit in the room of `out` behind a copy of what the frame
+    /// wrote before it, and appends as much as fits. Returns how many bytes that is.
     fn decode_cut(
         &mut self,
         header: &FrameHeader,
@@ -218,15 +254,20 @@ impl Decoder {
             }
             BlockType::Compressed => {}
         }
-        let history = usize::try_from(header.window_size).map_or(written, |it| it.min(written));
+        // all that the frame wrote, as `decode_into` and libzstd accept offsets up to there
+        let history = written;
         let block_len_max = header.block_len_max();
         let scratch_len = history + block_len_max + OVERSHOOT;
-        self.scratch.clear();
-        self.scratch.try_reserve_exact(scratch_len)?;
-        self.scratch.resize(scratch_len, 0);
-        let (window, _) = self.scratch.split_at_mut(history);
+        // Grows only: what an earlier cut left behind the window is written before it is read.
+        if self.scratch.len() < scratch_len {
+            let more = scratch_len - self.scratch.len();
+            self.scratch.try_reserve_exact(more)?;
+            self.scratch.resize(scratch_len, 0);
+        }
+        let scratch = self.scratch.get_mut(..scratch_len).ok_or(Error::Internal)?;
+        let (window, _) = scratch.split_at_mut(history);
         window.copy_from_slice(out.last_written(history));
-        let mut scratch = Output::resume(&mut self.scratch, history);
+        let mut scratch = Output::resume(scratch, history);
         let destination = Destination::new(&mut scratch, header, history, block_len_max);
         let len = self.blocks.decode(block, so_far, len, destination)?;
         Ok(out.append(scratch.last_written(len)))

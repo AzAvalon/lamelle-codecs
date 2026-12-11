@@ -13,7 +13,7 @@ use crate::native::{ImagePlaneHeader, entropy::PacketBitReader};
 use super::{
     TileDecodeError,
     output::PlaneWriter,
-    plane::PlaneReader,
+    plane::{PlaneReader, ReaderPool},
     quantizer::TileQuantizers,
     spatial::{MacroblockPosition, consume_byte_alignment, parse_packet_prefix, read_trim},
 };
@@ -44,11 +44,13 @@ pub(super) struct SpatialRows<'a> {
 impl<'a> SpatialRows<'a> {
     /// Reads the headers of `packet`, a tile `width` macroblocks wide: the
     /// packet prefix, the flexbits trim the planes share, and the tile
-    /// quantizers of the primary plane and then of the alpha plane.
+    /// quantizers of the primary plane and then of the alpha plane. The plane
+    /// readers take their storage from `readers`.
     pub(super) fn open(
         packet: &'a [u8],
         planes: TilePlanes<'a>,
         width: usize,
+        readers: &mut ReaderPool,
     ) -> Result<Self, TileDecodeError> {
         let mut reader = PacketBitReader::new(packet);
         parse_packet_prefix(&mut reader)?;
@@ -57,7 +59,7 @@ impl<'a> SpatialRows<'a> {
         // a plane holds one macroblock at a time.
         let mut plane = |header, colour, bands| {
             let quantizers = TileQuantizers::parse(&mut reader, header)?;
-            PlaneReader::new(header, colour, bands, quantizers, width, 1)
+            PlaneReader::new(readers.take(), header, colour, bands, quantizers, width, 1)
         };
         let primary = plane(planes.primary, planes.primary_colour, planes.primary_bands)?;
         let alpha = planes
@@ -71,6 +73,14 @@ impl<'a> SpatialRows<'a> {
             trim,
             width,
         })
+    }
+
+    /// Keeps the storage of the plane readers in `readers`.
+    pub(super) fn release(self, readers: &mut ReaderPool) {
+        readers.keep(self.primary);
+        if let Some(alpha) = self.alpha {
+            readers.keep(alpha);
+        }
     }
 
     /// Reads macroblock row `y` of the tile, which follows the rows already

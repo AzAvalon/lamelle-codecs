@@ -35,8 +35,6 @@ pub fn prepare_plan(
     request
         .limits
         .check_host_allocation_bytes(host_output_bytes)?;
-    let reconstruction_region =
-        reconstruction_region(output_region, info.dimensions(), info.primary.overlap);
     let primary = plane_plan(&info, 0);
     let alpha = should_prepare_alpha(info.alpha_mode, request.alpha)
         .then(|| {
@@ -72,7 +70,6 @@ pub fn prepare_plan(
         primary,
         alpha,
         tiles,
-        reconstruction_region,
         output_region,
         decoded_region,
         scale: request.scale,
@@ -228,40 +225,6 @@ fn plane_plan(info: &crate::types::ImageInfo, coefficient_plane: usize) -> Plane
     }
 }
 
-fn reconstruction_region(
-    region: Rect,
-    dimensions: (u32, u32),
-    overlap: crate::types::OverlapMode,
-) -> Rect {
-    let halo = if matches!(overlap, crate::types::OverlapMode::None) {
-        0
-    } else {
-        16
-    };
-    let x0 = (region.x / 16) * 16;
-    let y0 = (region.y / 16) * 16;
-    let right = region
-        .x
-        .saturating_add(region.w)
-        .div_ceil(16)
-        .saturating_mul(16);
-    let bottom = region
-        .y
-        .saturating_add(region.h)
-        .div_ceil(16)
-        .saturating_mul(16);
-    let x = x0.saturating_sub(halo);
-    let y = y0.saturating_sub(halo);
-    let right = right.saturating_add(halo).min(dimensions.0);
-    let bottom = bottom.saturating_add(halo).min(dimensions.1);
-    Rect {
-        x,
-        y,
-        w: right.saturating_sub(x),
-        h: bottom.saturating_sub(y),
-    }
-}
-
 fn tile_plans(
     parsed: &ParsedCodestream,
     info: &crate::types::ImageInfo,
@@ -323,6 +286,7 @@ fn coded_reconstruction_bounds(
             parsed.headers.image.output_color_format,
             scale,
         ),
+        scale,
         output_region,
     )
 }
@@ -330,11 +294,18 @@ fn coded_reconstruction_bounds(
 /// The macroblocks a decode of `output_region` reconstructs: those it
 /// covers, and a macroblock more on each side where the overlap filter or
 /// the interpolation of chroma, `chroma_upsampling`, reaches into them.
+///
+/// A reduced decode of an image with overlap takes two on each side. The
+/// scale of its samples (`reconstruct::sample_scale`) depends on where the
+/// edges of the filter regions lie up to two macroblocks away, and the edges
+/// of the reconstructed window are such edges: two macroblocks away, they
+/// leave the region's samples placed as in the whole image.
 fn reconstruction_bounds(
     margins: [u32; 2],
     macroblocks: [u32; 2],
     overlap: crate::types::OverlapMode,
     chroma_upsampling: bool,
+    scale: DecodeScale,
     output_region: Rect,
 ) -> Result<[u32; 4], JxrError> {
     let start_x = margins[0]
@@ -349,7 +320,12 @@ fn reconstruction_bounds(
     let end_y = start_y
         .checked_add(output_region.h)
         .ok_or_else(|| JxrError::arithmetic("region coded height"))?;
-    let halo = u32::from(overlap != crate::types::OverlapMode::None || chroma_upsampling);
+    let overlapped = overlap != crate::types::OverlapMode::None;
+    let halo = if overlapped && scale != DecodeScale::Full {
+        2
+    } else {
+        u32::from(overlapped || chroma_upsampling)
+    };
     Ok([
         (start_x / 16).saturating_sub(halo),
         (start_y / 16).saturating_sub(halo),

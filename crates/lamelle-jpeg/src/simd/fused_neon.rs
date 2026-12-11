@@ -4,6 +4,8 @@
 
 use core::arch::aarch64::*;
 
+use super::color::last_vector;
+
 /// 16 bytes of `row` from `at`.
 #[inline]
 #[target_feature(enable = "neon")]
@@ -158,6 +160,7 @@ unsafe fn store_pixels<const BYTES: usize>(
     cr: uint8x16_t,
     to: *mut u8,
 ) {
+    const { assert!(BYTES == 3 || BYTES == 4) };
     let ([cb_low, cb_high], [cr_low, cr_high]) = (centered(cb), centered(cr));
     let low = convert8_centered(
         vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(luma))),
@@ -179,7 +182,8 @@ unsafe fn store_pixels<const BYTES: usize>(
 }
 
 /// Converts a row: `y` has a sample per pixel, `cb` and `cr` one per two pixels (`[near, far]`,
-/// one sample early). Writes `BYTES` per pixel; returns how many pixels are done.
+/// one sample early). Writes `BYTES` per pixel; returns how many pixels are done: all of a row at
+/// least 16 wide but its last pixel if that is odd, else none.
 #[target_feature(enable = "neon")]
 pub(crate) fn ycc_upsampled<const BYTES: usize, const TWO_ROWS: bool>(
     y: &[u8],
@@ -203,33 +207,54 @@ pub(crate) fn ycc_upsampled<const BYTES: usize, const TWO_ROWS: bool>(
         unsafe { store_pixels::<BYTES>(luma_high, blue[1], red[1], to.wrapping_add(16 * BYTES)) };
         x += 32;
     }
-    // then 16
-    if let (Some(luma), Some([cb_low, cb_high]), Some([cr_low, cr_high]), Some(to)) = (
+    // then 16, and the rest with 16 more that overlap those before
+    if convert16::<BYTES, TWO_ROWS>(y, cb, cr, out, x) {
+        x += 16;
+    }
+    match last_vector(y.len(), 16, x) {
+        Some(last) if convert16::<BYTES, TWO_ROWS>(y, cb, cr, out, last) => last + 16,
+        _ => x,
+    }
+}
+
+/// The 16 pixels of a row from `x`, a pixel of its own: as [`ycc_upsampled`].
+#[inline]
+#[target_feature(enable = "neon")]
+fn convert16<const BYTES: usize, const TWO_ROWS: bool>(
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+    x: usize,
+) -> bool {
+    // It stores with `vst3q`/`vst4q` itself.
+    const { assert!(BYTES == 3 || BYTES == 4) };
+    let (Some(luma), Some([cb_low, cb_high]), Some([cr_low, cr_high]), Some(to)) = (
         load16(y, x),
         chroma::<TWO_ROWS>(cb, x / 2),
         chroma::<TWO_ROWS>(cr, x / 2),
         out.get_mut(BYTES * x..BYTES * (x + 16)),
-    ) {
-        let low = convert8(
-            vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(luma))),
-            cb_low,
-            cr_low,
-        );
-        let high = convert8(vreinterpretq_s16_u16(vmovl_high_u8(luma)), cb_high, cr_high);
-        let r = vqmovun_high_s16(vqmovun_s16(low[0]), high[0]);
-        let g = vqmovun_high_s16(vqmovun_s16(low[1]), high[1]);
-        let b = vqmovun_high_s16(vqmovun_s16(low[2]), high[2]);
-        if BYTES == 3 {
-            // SAFETY: writes the 48 bytes of `to`.
-            unsafe { vst3q_u8(to.as_mut_ptr(), uint8x16x3_t(r, g, b)) };
-        } else {
-            let pixels = uint8x16x4_t(r, g, b, vdupq_n_u8(255));
-            // SAFETY: writes the 64 bytes of `to`.
-            unsafe { vst4q_u8(to.as_mut_ptr(), pixels) };
-        }
-        x += 16;
+    ) else {
+        return false;
+    };
+    let low = convert8(
+        vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(luma))),
+        cb_low,
+        cr_low,
+    );
+    let high = convert8(vreinterpretq_s16_u16(vmovl_high_u8(luma)), cb_high, cr_high);
+    let r = vqmovun_high_s16(vqmovun_s16(low[0]), high[0]);
+    let g = vqmovun_high_s16(vqmovun_s16(low[1]), high[1]);
+    let b = vqmovun_high_s16(vqmovun_s16(low[2]), high[2]);
+    if BYTES == 3 {
+        // SAFETY: writes the 48 bytes of `to`.
+        unsafe { vst3q_u8(to.as_mut_ptr(), uint8x16x3_t(r, g, b)) };
+    } else {
+        let pixels = uint8x16x4_t(r, g, b, vdupq_n_u8(255));
+        // SAFETY: writes the 64 bytes of `to`.
+        unsafe { vst4q_u8(to.as_mut_ptr(), pixels) };
     }
-    x
+    true
 }
 
 /// YCbCr to pixels, a sample of each per pixel. Writes `BYTES` per pixel; returns how many

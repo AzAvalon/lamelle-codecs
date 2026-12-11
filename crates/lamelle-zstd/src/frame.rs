@@ -204,6 +204,60 @@ pub(crate) fn skippable_len(content_len: u32) -> Result<usize> {
         .ok_or(Error::FrameParameterUnsupported)
 }
 
+/// The most that the frames of `src` decode to, from the headers of the frames and of their
+/// blocks: for each frame, its declared size or, if more, that of its raw and RLE blocks and
+/// [`FrameHeader::block_len_max`] for each compressed block. Up to where a header cannot be read,
+/// where decoding fails too. Saturates.
+pub(crate) fn content_bound(mut src: &[u8]) -> usize {
+    let mut bound = 0usize;
+    while !src.is_empty() {
+        let rest = match Header::read(src) {
+            Ok(Header::Skippable { content_len }) => {
+                (skippable_len(content_len).ok()).and_then(|len| src.get(len..))
+            }
+            Ok(Header::Frame(header)) if can_hold_headers(src) => {
+                let (len, rest) = frame_bound(&header, src);
+                bound = bound.saturating_add(len);
+                rest
+            }
+            _ => None,
+        };
+        let Some(rest) = rest else { break };
+        src = rest;
+    }
+    bound
+}
+
+/// The same for the frame that `frame` starts with, and what follows it if it ends.
+fn frame_bound<'s>(header: &FrameHeader, frame: &'s [u8]) -> (usize, Option<&'s [u8]>) {
+    let declared = header
+        .content_size
+        .map_or(0, |it| it.try_into().unwrap_or(usize::MAX));
+    let mut blocks = 0usize;
+    let mut src = frame.get(header.len..).unwrap_or_default();
+    let rest = loop {
+        let Some((&block, rest)) = src.split_first_chunk() else {
+            break None;
+        };
+        let Ok(block) = BlockHeader::new(block) else {
+            break None;
+        };
+        let Some(rest) = rest.get(block.content_len()..) else {
+            break None;
+        };
+        src = rest;
+        blocks = blocks.saturating_add(match block.block_type() {
+            BlockType::Compressed => header.block_len_max(),
+            BlockType::Raw | BlockType::Rle => block.size(),
+        });
+        if block.is_last() {
+            // and the checksum
+            break src.get(if header.has_checksum { 4 } else { 0 }..);
+        }
+    };
+    (declared.max(blocks), rest)
+}
+
 /// The content size that the header of the first frame of `src` declares: `None` if it does not
 /// say. A skippable frame has none (`Some(0)`). Only the header has to be there.
 ///

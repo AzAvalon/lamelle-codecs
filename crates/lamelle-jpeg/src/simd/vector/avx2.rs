@@ -32,6 +32,7 @@ fn join(low: __m128i, high: __m128i) -> __m256i {
 
 impl Simd<2> for Avx2 {
     type V = __m256i;
+    const BYTE_SHUFFLE: bool = true;
 
     #[inline(always)]
     fn zero(self) -> __m256i {
@@ -283,6 +284,7 @@ impl Simd<2> for Avx2 {
         out: &mut [u8],
         at: [usize; 2],
     ) -> bool {
+        const { assert!(BYTES == 3 || BYTES == 4) };
         if at.iter().any(|&start| {
             start
                 .checked_add(8 * BYTES)

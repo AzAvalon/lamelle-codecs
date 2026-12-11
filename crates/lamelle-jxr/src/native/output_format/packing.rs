@@ -11,14 +11,17 @@ use super::{
 use crate::native::executor::Executor;
 
 /// Stores the output `request` describes of reconstructed signed planes in
-/// `destination`, which must have its type and length, as
-/// [`format_components`] does. Returns whether a vector kernel stored it.
+/// `destination`, rows `stride` elements apart, which must have its type and
+/// reach to the end of the last row, as [`format_components`] does. The
+/// elements between rows are left as they are. Returns whether a vector
+/// kernel stored it.
 pub(crate) fn format_components_into_with_cpu(
     planes: &[ComponentPlane<'_>],
     alpha: Option<ComponentPlane<'_>>,
     request: OutputFormatRequest,
     cpu: crate::native::CpuCapabilities,
     destination: DecodedSamplesMut<'_>,
+    stride: usize,
 ) -> Result<bool, OutputFormatError> {
     let component_count = validate_request(planes, alpha, request)?;
     if !destination.matches_format(request.pixel_format) {
@@ -26,8 +29,8 @@ pub(crate) fn format_components_into_with_cpu(
             combination: "direct destination type differs from the output format",
         });
     }
-    let (width, height, length) = output_extent(request)?;
-    if destination.len() != length {
+    let (width, height, row) = output_extent(request)?;
+    if stride < row || destination.len() != strided_length(height, row, stride) {
         return Err(OutputFormatError::UnsupportedCombination {
             combination: "direct destination length differs from the output contract",
         });
@@ -39,13 +42,15 @@ pub(crate) fn format_components_into_with_cpu(
         component_count,
         width,
         height,
+        row,
+        stride,
         executor: cpu.executor(),
     };
     fill_destination(context, cpu, destination)
 }
 
 /// The width and height of the output `request` describes, and the
-/// elements of storage it takes: a byte for every eight pixels of a row of
+/// elements of storage a row of it takes: a byte for every eight pixels of
 /// one-bit samples, a word for every pixel of a packed format, and a sample
 /// for every channel of every pixel otherwise.
 fn output_extent(request: OutputFormatRequest) -> Result<(usize, usize, usize), OutputFormatError> {
@@ -53,12 +58,22 @@ fn output_extent(request: OutputFormatRequest) -> Result<(usize, usize, usize), 
         .map_err(|_| OutputFormatError::arithmetic("converting crop width"))?;
     let height = usize::try_from(request.crop.height)
         .map_err(|_| OutputFormatError::arithmetic("converting crop height"))?;
-    let length = request
+    let row = request
         .pixel_format
         .row_elements(request.crop.width)
-        .and_then(|row| row.checked_mul(height))
+        .filter(|row| row.checked_mul(height).is_some())
         .ok_or_else(|| OutputFormatError::arithmetic("calculating output element count"))?;
-    Ok((width, height, length))
+    Ok((width, height, row))
+}
+
+/// Elements from the start of the first of `height` rows `stride` apart to
+/// the end of the last, `row` long; `usize::MAX` when that overflows, which
+/// no slice is as long as.
+pub(crate) fn strided_length(height: usize, row: usize, stride: usize) -> usize {
+    height
+        .checked_sub(1)
+        .map_or(Some(0), |last| last.checked_mul(stride)?.checked_add(row))
+        .unwrap_or(usize::MAX)
 }
 
 /// Splits a destination into its first `mid` elements and the rest.
@@ -90,7 +105,19 @@ fn fill_destination(
 ) -> Result<bool, OutputFormatError> {
     let used_simd = fill_direct_destination(context, cpu, &mut destination)?;
     if context.request.premultiply_alpha {
-        premultiply_output_mut(destination, context.request.pixel_format)?;
+        let (format, row) = (context.request.pixel_format, context.row);
+        match destination {
+            DecodedSamplesMut::U8(values) => {
+                for line in values.chunks_mut(context.stride) {
+                    premultiply_output_mut(DecodedSamplesMut::U8(&mut line[..row]), format)?;
+                }
+            }
+            DecodedSamplesMut::U16(values) => {
+                for line in values.chunks_mut(context.stride) {
+                    premultiply_output_mut(DecodedSamplesMut::U16(&mut line[..row]), format)?;
+                }
+            }
+        }
     }
     Ok(used_simd)
 }
@@ -179,7 +206,8 @@ fn fill_ordered<T>(
     let channels = ordered_channels(context);
     let row_length = context.width * channels.len();
     let mut row = vec![0; row_length];
-    for (y, destination) in output.chunks_exact_mut(row_length).enumerate() {
+    for (y, destination) in output.chunks_mut(context.stride).enumerate() {
+        let destination = &mut destination[..row_length];
         let gathered = ordered_row(context, y, channels.len(), &mut row);
         let complete = gathered
             .as_ref()
@@ -219,15 +247,26 @@ fn fill_u8(
             .map_err(|_| OutputFormatError::arithmetic("converting SIMD luma crop x"))?;
         let start_y = usize::try_from(request.crop.y - plane.origin_y)
             .map_err(|_| OutputFormatError::arithmetic("converting SIMD luma crop y"))?;
-        return pack_u8_into(
-            cpu.level(),
-            plane.samples,
-            plane.stride,
-            [start_x, start_y],
-            [width, height],
-            request.scaled,
-            output,
-        );
+        let pack = |start_y, height, output: &mut [u8]| {
+            pack_u8_into(
+                cpu.level(),
+                plane.samples,
+                plane.stride,
+                [start_x, start_y],
+                [width, height],
+                request.scaled,
+                output,
+            )
+        };
+        if context.stride == width {
+            return pack(start_y, height, output);
+        }
+        // a row at a time into rows apart
+        let mut used_simd = false;
+        for (y, row) in output.chunks_mut(context.stride).enumerate() {
+            used_simd |= pack(start_y + y, 1, &mut row[..width])?;
+        }
+        return Ok(used_simd);
     }
     if !interleave::try_store(context, output) {
         let scaling = context.channel_scales();
@@ -248,6 +287,10 @@ pub(super) struct FormatContext<'a> {
     pub(super) component_count: usize,
     pub(super) width: usize,
     pub(super) height: usize,
+    /// Storage elements in a row of the output.
+    pub(super) row: usize,
+    /// Storage elements from the start of a row of the output to the next.
+    pub(super) stride: usize,
     /// Where the rows of a large output are stored.
     pub(super) executor: Executor,
 }

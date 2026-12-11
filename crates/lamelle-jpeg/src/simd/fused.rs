@@ -2,7 +2,7 @@
 //! upsampled chroma stays in registers. The arithmetic is that of [`super::upsample`] and
 //! [`super::color`], so the same bytes.
 
-use super::color::{convert8, load16, store16};
+use super::color::{convert8, last_vector, load16, store16};
 use super::vector::Simd;
 
 /// For each of 8 samples from the second: the byte pairs (left, this) and (this, right).
@@ -89,7 +89,8 @@ fn chroma<S: Simd<L>, const L: usize, const TWO_ROWS: bool>(
 }
 
 /// Converts a row: `y` has a sample per pixel, `cb` and `cr` one per two pixels (`[near, far]`,
-/// one sample early). Writes `BYTES` per pixel; returns how many pixels are done.
+/// one sample early). Writes `BYTES` per pixel; returns how many pixels are done: all of a row at
+/// least a vector wide but its last pixel if that is odd, else none (and none on SSE2).
 #[inline(always)]
 pub(crate) fn ycc_upsampled<
     S: Simd<L>,
@@ -103,37 +104,59 @@ pub(crate) fn ycc_upsampled<
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // SSE2 has neither instruction of `blend`: their emulation makes this as slow as upsampling
+    // then converting, or slower.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if !S::BYTE_SHUFFLE {
+        return 0;
+    }
     let step = 16 * L;
     let mut x = 0;
     while x + step <= y.len() {
-        let mut at = [0; L];
-        let mut chroma_at = [0; L];
-        for (part, (at, chroma_at)) in at.iter_mut().zip(&mut chroma_at).enumerate() {
-            *at = x + 16 * part;
-            *chroma_at = *at / 2;
-        }
-        let (Some(luma), Some([cb_low, cb_high]), Some([cr_low, cr_high])) = (
-            load16(s, y, at),
-            chroma::<S, L, TWO_ROWS>(s, cb, chroma_at),
-            chroma::<S, L, TWO_ROWS>(s, cr, chroma_at),
-        ) else {
-            break;
-        };
-        let low = convert8(s, s.zip_low8(luma, s.zero()), cb_low, cr_low);
-        let high = convert8(s, s.zip_high8(luma, s.zero()), cb_high, cr_high);
-        let rgb = [
-            s.pack16(low[0], high[0]),
-            s.pack16(low[1], high[1]),
-            s.pack16(low[2], high[2]),
-        ];
-        let mut out_at = at;
-        for it in &mut out_at {
-            *it *= BYTES;
-        }
-        if !store16::<S, L, BYTES>(s, rgb, out, out_at) {
-            break;
+        if !convert::<S, L, BYTES, TWO_ROWS>(s, y, cb, cr, out, x) {
+            return x;
         }
         x += step;
     }
-    x
+    match last_vector(y.len(), step, x) {
+        Some(last) if convert::<S, L, BYTES, TWO_ROWS>(s, y, cb, cr, out, last) => last + step,
+        _ => x,
+    }
+}
+
+/// The `16 * L` pixels of a row from `x`, a pixel of its own: as [`ycc_upsampled`].
+#[inline(always)]
+fn convert<S: Simd<L>, const L: usize, const BYTES: usize, const TWO_ROWS: bool>(
+    s: S,
+    y: &[u8],
+    cb: [&[u8]; 2],
+    cr: [&[u8]; 2],
+    out: &mut [u8],
+    x: usize,
+) -> bool {
+    let mut at = [0; L];
+    let mut chroma_at = [0; L];
+    for (part, (at, chroma_at)) in at.iter_mut().zip(&mut chroma_at).enumerate() {
+        *at = x + 16 * part;
+        *chroma_at = *at / 2;
+    }
+    let (Some(luma), Some([cb_low, cb_high]), Some([cr_low, cr_high])) = (
+        load16(s, y, at),
+        chroma::<S, L, TWO_ROWS>(s, cb, chroma_at),
+        chroma::<S, L, TWO_ROWS>(s, cr, chroma_at),
+    ) else {
+        return false;
+    };
+    let low = convert8(s, s.zip_low8(luma, s.zero()), cb_low, cr_low);
+    let high = convert8(s, s.zip_high8(luma, s.zero()), cb_high, cr_high);
+    let rgb = [
+        s.pack16(low[0], high[0]),
+        s.pack16(low[1], high[1]),
+        s.pack16(low[2], high[2]),
+    ];
+    let mut out_at = at;
+    for it in &mut out_at {
+        *it *= BYTES;
+    }
+    store16::<S, L, BYTES>(s, rgb, out, out_at)
 }

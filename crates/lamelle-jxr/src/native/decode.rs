@@ -98,7 +98,9 @@ impl CpuDecodeWorkspace {
     }
 }
 
-/// Decode directly into an exact-size caller-owned typed image slice.
+/// Decode directly into a caller-owned typed image slice, rows `stride`
+/// elements apart, which reaches to the end of the last row. The elements
+/// between rows are left as they are.
 ///
 /// A full-resolution decode stores rows as it finishes them, so a decode
 /// that fails part way down the image leaves the rows above the failure in
@@ -111,6 +113,7 @@ pub fn decode_cpu_into_with_workspace(
     cpu: CpuCapabilities,
     workspace: &mut CpuDecodeWorkspace,
     destination: DecodedSamplesMut<'_>,
+    stride: usize,
 ) -> Result<CpuDecodeIntoOutput, JxrError> {
     validate_cpu_route(request.backend)?;
     let decode_alpha = validate_alpha_policy(parsed, plan, request.alpha)?;
@@ -135,6 +138,7 @@ pub fn decode_cpu_into_with_workspace(
             alpha_reconstruction.as_ref(),
             cpu,
             destination,
+            stride,
         );
         if let Ok(output) = &mut result {
             report_reconstruction_simd(&mut output.report, reconstruction_simd);
@@ -155,6 +159,7 @@ pub fn decode_cpu_into_with_workspace(
         decode_alpha,
         workspace,
         destination,
+        stride,
     )?;
     Ok(CpuDecodeIntoOutput {
         info: plan.info.clone(),
@@ -187,6 +192,7 @@ fn decode_rows(
     decode_alpha: bool,
     workspace: &mut CpuDecodeWorkspace,
     destination: DecodedSamplesMut<'_>,
+    stride: usize,
 ) -> Result<StoredOutput, JxrError> {
     let integrated = plan.info.alpha_mode == AlphaMode::Integrated;
     let mut failure = None;
@@ -225,7 +231,7 @@ fn decode_rows(
     };
     let mut output = None;
     if let (Some(output_request), None) = (output_request, &failure) {
-        output = Some((output_request, destination));
+        output = Some((output_request, destination, stride));
     }
     // Bands are read into arenas retained from the last decode where their
     // complete coefficient and metadata capacity is sufficient.
@@ -263,6 +269,7 @@ fn reconstruct_reduced_with_workspace(
         parsed,
         plan,
         &mut primary.arena,
+        &mut primary.readers,
         cpu.executor(),
     )?);
     if plan.info.alpha_mode == AlphaMode::Integrated {
@@ -308,6 +315,7 @@ fn reconstruct_reduced_with_workspace(
                 request,
                 cpu,
                 &mut separate.arena,
+                &mut separate.readers,
                 &mut separate.reconstruction,
             )?;
             reuses += u64::from(alpha_reused);

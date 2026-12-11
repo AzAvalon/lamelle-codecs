@@ -81,6 +81,51 @@ pub(crate) fn ycc(y: &[u8], cb: &[u8], cr: &[u8], out: &mut [u8], format: PixelF
     put_rgb(out, format, pixels);
 }
 
+/// YCbCr to pixels from pixel `from` on, the chroma upsampled 2 by 2 (`two_rows`: `[near, far]`)
+/// or 2 by 1 on the way, as `Plane::upsample` does: the pixels that a fused kernel leaves. Chroma
+/// rows start one sample early. False if they are too short.
+#[cfg(feature = "simd")]
+pub(crate) fn ycc_upsampled_rest(
+    y: &[u8],
+    [cb, cr]: [[&[u8]; 2]; 2],
+    two_rows: bool,
+    from: usize,
+    out: &mut [u8],
+    format: PixelFormat,
+) -> bool {
+    // the sample right of the last pixel's
+    let needed = y.len().div_ceil(2) + 2;
+    if [cb, cr].as_flattened().iter().any(|row| row.len() < needed) {
+        return false;
+    }
+    let upsampled = |[near, far]: [&[u8]; 2], x: usize| {
+        let sum = |i: usize| {
+            let near = u16::from(near.get(i).copied().unwrap_or_default());
+            match two_rows {
+                true => 3 * near + u16::from(far.get(i).copied().unwrap_or_default()),
+                false => near,
+            }
+        };
+        let (this, odd) = (x / 2 + 1, x % 2 == 1);
+        let (this, side) = (sum(this), sum(if odd { this + 1 } else { this - 1 }));
+        let blended = match (two_rows, odd) {
+            (true, false) => (3 * this + side + 8) >> 4,
+            (true, true) => (3 * this + side + 7) >> 4,
+            (false, false) => (3 * this + side + 1) >> 2,
+            (false, true) => (3 * this + side + 2) >> 2,
+        };
+        blended as u8
+    };
+    let pixels = y
+        .iter()
+        .enumerate()
+        .skip(from)
+        .map(|(x, &luma)| ycc_to_rgb(luma, upsampled(cb, x), upsampled(cr, x)));
+    let out = out.get_mut(from * format.bytes_per_pixel()..);
+    put_rgb(out.unwrap_or_default(), format, pixels);
+    true
+}
+
 pub(crate) fn rgb(r: &[u8], g: &[u8], b: &[u8], out: &mut [u8], format: PixelFormat) {
     #[cfg(feature = "simd")]
     let ([r, g, b], out) = vector_part([r, g, b], out, format, [simd::rgb_row, simd::rgba_row]);

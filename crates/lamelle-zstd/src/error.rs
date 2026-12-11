@@ -13,7 +13,7 @@ pub enum Error {
     WindowTooLarge,
     /// The frame is damaged.
     CorruptionDetected,
-    /// The content does not match the checksum of the frame.
+    /// The content does not match the checksum of the frame, or the data ends inside the checksum.
     ChecksumWrong,
     LiteralsHeaderWrong,
     /// A block repeats a Huffman table that no block before it had.
@@ -24,7 +24,8 @@ pub enum Error {
     MemoryAllocation,
     /// The content is longer than the output buffer, or than [`crate::Limits::max_output`].
     DstSizeTooSmall,
-    /// The data ends inside a frame, or the frame is longer than its blocks say.
+    /// The data ends inside a frame (inside its checksum: [`Error::ChecksumWrong`], as in
+    /// libzstd), or the frame is longer than its blocks say.
     SrcSizeWrong,
     /// For what the types allow and the code rules out.
     Internal,

@@ -11,10 +11,16 @@ use super::{
     lanes::{
         InverseTransform, PARALLEL_MACROBLOCKS, Postfilter, SimdReporter, apply_block, simd_used,
     },
-    sample_scale::{BLOCK_DC_GAIN_BITS, ReducedPicture, SampleScale, macroblock_dc_gain_bits},
+    sample_scale::{
+        BLOCK_DC_GAIN_BITS, FlatPictures, Probe, ReducedPicture, macroblock_dc_gain_bits, shift,
+    },
     strip::{ReconstructionSimd, StripPlan},
     transform::{inverse_chroma_420, inverse_chroma_422},
 };
+
+/// Probes whose pictures a workspace keeps: components whose regions are five macroblocks or
+/// more along each axis share one.
+const HELD_PROBES: usize = 4;
 
 /// Retained per-component transform buffers and recyclable output plane.
 #[derive(Debug, Default)]
@@ -22,8 +28,9 @@ pub(crate) struct ReconstructionPipelineWorkspace {
     /// Block DC coefficients of a reduced reconstruction.
     dc_low_pass: Vec<[i32; 16]>,
     output_samples: Vec<i32>,
-    /// One geometry's calibrated reduced scale, reused with different coefficients.
-    sample_scale: Option<(ReconstructionConfig, DecodeScale, SampleScale)>,
+    /// The pictures of the last probes measured, the latest first, by probe geometry and
+    /// reduced resolution: the scale of any component of the same probe.
+    flat_pictures: Vec<(ReconstructionConfig, DecodeScale, FlatPictures)>,
     simd: ReconstructionSimd,
     reuses: u64,
     output_reuses: u64,
@@ -65,21 +72,27 @@ impl ReconstructionPipelineWorkspace {
             }
         };
         if config.overlap == OverlapMode::None {
-            return SampleScale::Shift(gain_bits).apply(cpu.executor(), &mut self.output_samples);
+            shift(&mut self.output_samples, gain_bits);
+            return Ok(());
         }
-        let matches = self
-            .sample_scale
-            .as_ref()
-            .is_some_and(|(held, scale, _)| held == config && *scale == resolution);
-        if !matches {
-            let scale = SampleScale::new(config, gain_bits, units, cpu, picture)?;
-            self.sample_scale = Some((config.clone(), resolution, scale));
-        }
-        self.sample_scale
-            .as_ref()
-            .expect("the reduced sample scale is initialized")
+        let probe = Probe::new(config, units)?;
+        let held = self
+            .flat_pictures
+            .iter()
+            .position(|(held, scale, _)| *held == probe.config && *scale == resolution);
+        let index = match held {
+            Some(index) => index,
+            None => {
+                let pictures = FlatPictures::new(&probe, cpu, picture)?;
+                self.flat_pictures.truncate(HELD_PROBES - 1);
+                self.flat_pictures
+                    .insert(0, (probe.config.clone(), resolution, pictures));
+                0
+            }
+        };
+        self.flat_pictures[index]
             .2
-            .apply(cpu.executor(), &mut self.output_samples)
+            .apply(&probe, cpu.executor(), &mut self.output_samples)
     }
 }
 

@@ -3,7 +3,8 @@
 use crate::error::{Error, Result};
 use crate::header::{Header, Parsed, SampleType, parse};
 use crate::native::{
-    CpuCapabilities, CpuDecodeWorkspace, decode_cpu_into_with_workspace, prepare_plan,
+    CpuCapabilities, CpuDecodeWorkspace, decode_cpu_into_with_workspace, prepare_output_format,
+    prepare_plan,
 };
 use crate::options::{DecodeOptions, PixelFormat, Scale};
 use crate::types::{
@@ -17,9 +18,6 @@ use crate::types::{
 #[derive(Debug, Default)]
 pub struct Decoder {
     workspace: CpuDecodeWorkspace,
-    /// Rows decoded here when the caller's rows are not contiguous.
-    scratch8: Vec<u8>,
-    scratch16: Vec<u16>,
 }
 
 /// What a decode wrote.
@@ -109,83 +107,26 @@ impl Decoder {
             .checked_sub(1)
             .map_or(Some(0), |last| last.checked_mul(stride)?.checked_add(row))
             .ok_or(Error::Overflow)?;
-        let total = row.checked_mul(rows).ok_or(Error::Overflow)?;
         let cpu = CpuCapabilities::detect().on_calling_thread();
-        let Self {
-            workspace,
-            scratch8,
-            scratch16,
-        } = self;
-        match out {
+        let destination = match out {
             Out::U8(out) => {
-                let out = out.get_mut(..need).ok_or(Error::InvalidBufferSize)?;
-                if stride == row {
-                    decode_cpu_into_with_workspace(
-                        data,
-                        &parsed.codestream,
-                        &plan,
-                        &request,
-                        cpu,
-                        workspace,
-                        DecodedSamplesMut::U8(out),
-                    )?;
-                } else {
-                    resize(scratch8, total)?;
-                    decode_cpu_into_with_workspace(
-                        data,
-                        &parsed.codestream,
-                        &plan,
-                        &request,
-                        cpu,
-                        workspace,
-                        DecodedSamplesMut::U8(scratch8),
-                    )?;
-                    copy_rows(scratch8, out, row, stride);
-                }
+                DecodedSamplesMut::U8(out.get_mut(..need).ok_or(Error::InvalidBufferSize)?)
             }
             Out::U16(out) => {
-                let out = out.get_mut(..need).ok_or(Error::InvalidBufferSize)?;
-                if stride == row {
-                    decode_cpu_into_with_workspace(
-                        data,
-                        &parsed.codestream,
-                        &plan,
-                        &request,
-                        cpu,
-                        workspace,
-                        DecodedSamplesMut::U16(out),
-                    )?;
-                } else {
-                    resize(scratch16, total)?;
-                    decode_cpu_into_with_workspace(
-                        data,
-                        &parsed.codestream,
-                        &plan,
-                        &request,
-                        cpu,
-                        workspace,
-                        DecodedSamplesMut::U16(scratch16),
-                    )?;
-                    copy_rows(scratch16, out, row, stride);
-                }
+                DecodedSamplesMut::U16(out.get_mut(..need).ok_or(Error::InvalidBufferSize)?)
             }
-        }
+        };
+        decode_cpu_into_with_workspace(
+            data,
+            &parsed.codestream,
+            &plan,
+            &request,
+            cpu,
+            &mut self.workspace,
+            destination,
+            stride,
+        )?;
         Ok(decoded)
-    }
-}
-
-fn resize<T: Copy + Default>(buffer: &mut Vec<T>, len: usize) -> Result<()> {
-    buffer.clear();
-    buffer.try_reserve(len)?;
-    buffer.resize(len, T::default());
-    Ok(())
-}
-
-fn copy_rows<T: Copy>(from: &[T], to: &mut [T], row: usize, stride: usize) {
-    for (source, target) in from.chunks_exact(row).zip(to.chunks_mut(stride)) {
-        if let Some(target) = target.get_mut(..row) {
-            target.copy_from_slice(source);
-        }
     }
 }
 
@@ -248,6 +189,8 @@ fn request_and_plan(
         request = request.with_region(region.into());
     }
     let plan = prepare_plan(data.len(), &parsed.codestream, &request)?;
+    // what the decode checks of the output, for `output_size` to refuse what it refuses
+    prepare_output_format(&parsed.codestream, &plan, &request)?;
     Ok((request, plan))
 }
 

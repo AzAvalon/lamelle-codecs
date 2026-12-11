@@ -150,7 +150,8 @@ fn parse_index(
         .ok_or(NativeError::IntegerOverflow {
             operation: "computing tile index entry count",
         })?;
-    let mut offsets = Vec::with_capacity(count);
+    // An entry takes a byte at least: the input bounds the capacity, not the declared tiles.
+    let mut offsets = Vec::with_capacity(count.min(cursor.remaining()));
     for _ in 0..count {
         offsets.push(cursor.read_vlw()?);
     }
@@ -221,6 +222,10 @@ impl<'a> ByteCursor<'a> {
 
     const fn position(&self) -> usize {
         self.position
+    }
+
+    const fn remaining(&self) -> usize {
+        self.bytes.len().saturating_sub(self.position)
     }
 
     fn set_position(&mut self, position: usize) {

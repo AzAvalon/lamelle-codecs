@@ -7,8 +7,8 @@
 //! processor: there every stream gives libjpeg-turbo's samples.
 #![no_main]
 
-use lamelle_jpeg::fuzzing::{IN_RANGE, decode_on_every_isa, options, take_largest_coefficient};
-use lamelle_jpeg::{ColorTransform, Decoder, PixelFormat};
+use lamelle_jpeg::fuzzing::{IN_RANGE, decode_on_every_isa, decode_with, options, take_largest_coefficient};
+use lamelle_jpeg::{ColorTransform, DecodeOptions, Decoder, Error, Limits, PixelFormat};
 use turbojpeg::{Decompressor, Image, ScalingFactor, raw};
 
 /// libjpeg-turbo's samples of an image of 9 to 16 bits, little-endian; None on any error or
@@ -41,6 +41,26 @@ fn turbo_wide(stream: &[u8], format: PixelFormat, width: usize, height: usize, p
     (status == 0).then(|| out.iter().flat_map(|it| it.to_le_bytes()).collect())
 }
 
+/// `ours` and whether its coefficients are in range, or where the memory limit of the targets
+/// refused the image, those of a decode with the default limits, which has to give the image:
+/// libjpeg-turbo, which has no such limit, decodes it, so an estimate of the memory far over what
+/// a decode takes is a bug.
+fn within_default_limits(
+    (ours, in_range): (Result<Vec<u8>, Error>, bool),
+    stream: &[u8],
+    options: &DecodeOptions,
+) -> (Result<Vec<u8>, Error>, bool) {
+    if ours != Err(Error::LimitExceeded) {
+        return (ours, in_range);
+    }
+    let options = options.with_limits(Limits::default());
+    take_largest_coefficient();
+    match decode_with(&mut Decoder::new(), stream, &options) {
+        Some(Ok(pixels)) => (Ok(pixels), take_largest_coefficient() <= IN_RANGE),
+        other => panic!("over the memory limit of the targets, and with the default limits: {other:?}"),
+    }
+}
+
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let Some((&mode, stream)) = data.split_first() else { return };
     // libjpeg-turbo takes the colour transform from the file only.
@@ -57,7 +77,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         let Some(turbo) = turbo_wide(stream, options.format, width, height, header.precision) else {
             return;
         };
-        match ours {
+        match within_default_limits((ours, in_range), stream, &options).0 {
             Ok(ours) => assert!(ours == turbo, "samples differ from libjpeg-turbo's"),
             Err(error) => panic!("libjpeg-turbo decodes this; lamelle-jpeg: {error}"),
         }
@@ -80,6 +100,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     if turbo.decompress(stream, image).is_err() {
         return;
     }
+    let (ours, in_range) = within_default_limits((ours, in_range), stream, &options);
     match ours {
         Ok(ours) => assert!(ours == pixels || !in_range, "pixels differ from libjpeg-turbo's"),
         Err(error) => panic!("libjpeg-turbo decodes this; lamelle-jpeg: {error}"),

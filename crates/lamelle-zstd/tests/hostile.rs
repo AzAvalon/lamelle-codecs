@@ -87,6 +87,23 @@ fn declared_sizes_take_no_memory() {
 }
 
 #[test]
+fn a_declared_size_over_the_capacity_allocates_nothing() {
+    // 16 bytes that declare 1 TiB: refused before the capacity of 1 GiB is allocated.
+    let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0xE0];
+    frame.extend((1u64 << 40).to_le_bytes());
+    frame.extend([0x01, 0x00, 0x00]);
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frame, 1 << 30));
+    assert_eq!(result, Err(Error::DstSizeTooSmall));
+    assert!(largest < 1 << 20, "{largest}");
+    // the same through the limit
+    let limits = Limits::default().with_max_output(1 << 30);
+    let mut decoder = Decoder::with_options(DecodeOptions::new().with_limits(limits));
+    let (largest, result) = largest_allocation(|| decoder.decode_to_vec(&frame, usize::MAX));
+    assert_eq!(result, Err(Error::DstSizeTooSmall));
+    assert!(largest < 1 << 20, "{largest}");
+}
+
+#[test]
 fn content_over_the_buffer_and_the_limit_is_refused() {
     // 128 KiB times 1000 of one byte.
     let frame = rle_frame(17, 1000, 128 << 10);
@@ -110,6 +127,27 @@ fn content_over_the_buffer_and_the_limit_is_refused() {
         Err(Error::DstSizeTooSmall)
     );
     assert_eq!(decoder.decode_prefix_into(&small, &mut out), Ok(1000));
+}
+
+#[test]
+fn a_prefix_stops_at_the_limit() {
+    // 4 KiB of one byte, the limit at 1000: a prefix of 1000 bytes, nothing written behind it
+    let frame = rle_frame(17, 2, 2048);
+    let limits = Limits::default().with_max_output(1000);
+    let mut decoder = Decoder::with_options(DecodeOptions::new().with_limits(limits));
+    let mut out = vec![0; 4096];
+    assert_eq!(decoder.decode_prefix_into(&frame, &mut out), Ok(1000));
+    assert!(out[..1000].iter().all(|&it| it == b'x'));
+    assert!(out[1000..].iter().all(|&it| it == 0));
+    // the whole content is refused
+    assert_eq!(
+        decoder.decode_into(&frame, &mut out),
+        Err(Error::DstSizeTooSmall)
+    );
+    assert_eq!(
+        decoder.decode_to_vec(&frame, 4096),
+        Err(Error::DstSizeTooSmall)
+    );
 }
 
 #[test]
@@ -157,5 +195,54 @@ fn matches_before_the_start_are_refused() {
     assert!(
         matches!(result, Err(Error::CorruptionDetected)),
         "{result:?}"
+    );
+}
+
+/// `decode_to_vec` starts from the size of the first frame. When that is 0 (a skippable frame, or
+/// an empty frame) and more frames follow, it grows the vector and ends: it used to double 0
+/// forever.
+#[test]
+fn a_first_frame_of_size_0_does_not_stop_decode_to_vec() {
+    let hello = [
+        0x28, 0xB5, 0x2F, 0xFD, 0x24, 0x05, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0xA3,
+        0x6D, 0x9F, 0x88,
+    ];
+    let skippable = [0x50, 0x2A, 0x4D, 0x18, 0x00, 0x00, 0x00, 0x00];
+    // a single segment of size 0, then the last block: raw, empty
+    let empty = [0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x00, 0x01, 0x00, 0x00];
+    for first in [&skippable[..], &empty] {
+        let frames = [first, &hello].concat();
+        assert_eq!(lamelle_zstd::frame_content_size(&frames), Ok(Some(0)));
+        assert_eq!(
+            Decoder::new().decode_to_vec(&frames, 1 << 20).as_deref(),
+            Ok(&b"hello"[..])
+        );
+        assert_eq!(
+            Decoder::new().decode_to_vec(&frames, 4),
+            Err(Error::DstSizeTooSmall)
+        );
+    }
+}
+
+/// The headers bound what frames without a size decode to: one vector of that size, not
+/// guesses that grow.
+#[test]
+fn decode_to_vec_allocates_what_the_headers_bound() {
+    // 3 frames of 2 RLE blocks of 3000 bytes, a skippable frame in front
+    let skippable = [0x50, 0x2A, 0x4D, 0x18, 0x02, 0x00, 0x00, 0x00, 0xAA, 0xBB];
+    let frame = rle_frame(17, 2, 3000);
+    let frames = [&skippable[..], &frame, &frame, &frame].concat();
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frames, 1 << 30));
+    assert_eq!(result, Ok(vec![b'x'; 18000]));
+    assert!(largest < 32 << 10, "{largest}");
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frames, 18000));
+    assert_eq!(
+        result.map(|it| (it.len(), it.capacity())),
+        Ok((18000, 18000))
+    );
+    assert!(largest < 32 << 10, "{largest}");
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frames, 17999),
+        Err(Error::DstSizeTooSmall)
     );
 }

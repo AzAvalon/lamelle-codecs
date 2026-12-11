@@ -14,7 +14,7 @@ simd-var = $(subst -,_,$(shell echo $(1) | tr a-z A-Z))_SIMD
 # The pinned nightly of the CI image (cargo-fuzz), else the latest
 NIGHTLY ?= $(or $(RUST_NIGHTLY),nightly)
 
-.PHONY: fmt lint lint-bench hack rules parity pull-corpus check-corpus bench bench-jpeg bench-zstd bench-jxr bench-wasm bench-wasm-jpeg bench-wasm-zstd bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
+.PHONY: fmt static lint lint-bench hack audit rules parity pull-corpus check-corpus bench bench-jpeg bench-zstd bench-jxr bench-wasm bench-wasm-jpeg bench-wasm-zstd bench-site bench-preview fuzz-build fuzz asan msan miri coverage test test-isa test-wasm test-baseline-cpu test-32bit check-targets pre-commit
 
 ## Formats the code (`make lint` checks it).
 fmt:
@@ -39,6 +39,15 @@ rules:
 ## Every Cargo feature of each crate builds alone.
 hack:
 	cargo hack check $(PKGS) --each-feature --no-dev-deps
+
+## The static checks of the CI's `static` job: lint, hack and check-targets.
+static: lint hack check-targets
+
+## cargo-deny (deny.toml): advisories (RustSec), licences, duplicate crates and sources of the
+## workspace; the RustSec advisories of each fuzz/Cargo.lock (the fuzz targets, not distributed).
+audit:
+	cargo deny check
+	$(foreach m,$(wildcard crates/*/fuzz/Cargo.toml),cargo deny --manifest-path $(m) check advisories;)
 
 ## The commit hooks on the whole tree (.pre-commit-config.yaml).
 pre-commit:

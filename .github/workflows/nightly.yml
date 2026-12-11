@@ -1,0 +1,99 @@
+name: Nightly
+
+# The long runs, on develop (every night, every push, by hand), every crate: they save the caches
+# and the corpus the pull requests of ci.yml restore.
+#
+#   fuzz      every fuzz target ten minutes, from the corpus of earlier runs, saved again
+#   asan,     the sanitizers and Miri (ci.yml says what each finds), saving their -Zbuild-std
+#   msan,     builds
+#   miri
+#   audit     cargo-deny: a new RustSec advisory fails it without any change here
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per fuzz target"
+        default: "600"
+
+# a new push to a pull request cancels its older run; every other event runs in a group of its own
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # every crate (no pull request here)
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    permissions:
+      contents: read
+
+  fuzz:
+    needs: changes
+    if: needs.changes.outputs.fuzz != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.fuzz) }}
+    name: fuzz ${{ matrix.crate }} ${{ matrix.target }}
+    uses: ./.github/workflows/_make.yml
+    permissions:
+      contents: read
+    with:
+      target: fuzz FUZZ_CRATE=${{ matrix.crate }} FUZZ_TARGET=${{ matrix.target }} FUZZ_SECONDS=${{ inputs.seconds || '600' }}
+      id: fuzz-${{ matrix.crate }}-${{ matrix.target }}
+      cache-key: fuzz-${{ matrix.crate }}
+      cache-workspaces: crates/${{ matrix.crate }}/fuzz
+      corpus: crates/${{ matrix.crate }}/fuzz/corpus/${{ matrix.target }}
+      corpus-key: fuzz-corpus-${{ matrix.crate }}-${{ matrix.target }}
+      extra-upload: crates/${{ matrix.crate }}/fuzz/artifacts/${{ matrix.target }}/
+      save-cache: true
+    secrets:
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  sanitize:
+    needs: changes
+    if: needs.changes.outputs.crates != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: ${{ fromJSON(needs.changes.outputs.crates) }}
+        job: [asan, msan, miri]
+        include:
+          # MemorySanitizer disables ASLR (personality(ADDR_NO_RANDOMIZE)), which Docker's default
+          # seccomp profile denies
+          - job: msan
+            container-options: --security-opt seccomp=unconfined
+    name: ${{ matrix.job }} ${{ matrix.crate }}
+    uses: ./.github/workflows/_make.yml
+    permissions:
+      contents: read
+    with:
+      target: ${{ matrix.job }}
+      # the cache key of ci.yml's sanitize jobs, which restore it
+      id: ${{ matrix.job }}-${{ matrix.crate }}
+      crates: ${{ matrix.crate }}
+      container-options: ${{ matrix.container-options || '' }}
+      save-cache: true
+    secrets:
+      app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  # advisories (RustSec), licences, duplicate crates and sources (deny.toml); the advisories of the
+  # fuzz targets' lock files
+  audit:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny@0.22.2
+      - run: make audit

@@ -4,7 +4,7 @@
 #![allow(clippy::panic, reason = "a fuzz target reports a bug by panicking")]
 
 use crate::coefficients::block::Block;
-use crate::{ColorTransform, DecodeOptions, Decoder, Error, PixelFormat};
+use crate::{ColorTransform, DecodeOptions, Decoder, Error, Header, Limits, PixelFormat, Result};
 use core::cell::Cell;
 
 /// The largest dequantized coefficient (in magnitude) that a JPEG encoder of 8-bit samples can
@@ -67,9 +67,17 @@ pub fn decode_on_every_isa(data: &[u8], options: &DecodeOptions) -> Option<Resul
     first.flatten()
 }
 
-/// The largest image the targets decode: larger frames are skipped, as a caller that knows the
-/// size of its tiles would refuse them.
+/// The largest image the targets decode. A larger one is only refused: by `max_frame`, as a
+/// caller that knows the size of its tiles would refuse it, then by the limits or the size of
+/// the buffer, before anything is allocated.
 const MAX_PIXELS: u64 = 1 << 22;
+/// A side of [`MAX_PIXELS`].
+const MAX_SIDE: u32 = 1 << 11;
+/// The memory of a decode: a progressive frame of [`MAX_PIXELS`] takes less than half of it, one
+/// of 64 times as many pixels (scaled by 1/8) is refused.
+const MAX_MEMORY: u64 = 1 << 26;
+/// Samples between the rows of the image, which decoding leaves as they are.
+const GAP: usize = 5;
 
 /// The options a mode byte picks: format (bits 0 and 1), scale (bits 2 to 4), colour
 /// transform (bits 5 and 6; 3 asks for the planes, [`wants_planes`]) and lenient decoding (bit 7).
@@ -88,6 +96,7 @@ pub fn options(mode: u8) -> DecodeOptions {
         .with_scale((mode >> 2 & 7) + 1)
         .with_color_transform(transform)
         .with_strict(mode & 0x80 == 0)
+        .with_limits(Limits::default().with_max_memory(MAX_MEMORY))
 }
 
 /// Whether a mode byte asks for the planes of the components ([`Decoder::decode_planes_into`]).
@@ -95,8 +104,9 @@ pub fn wants_planes(mode: u8) -> bool {
     mode >> 5 & 3 == 3
 }
 
-/// Decodes `data` with `decoder`; `None` if its frame is too large to try. An image of more than
-/// 8 bits gives its samples little-endian ([`Decoder::decode_into_u16`]).
+/// Decodes `data` with `decoder`; `None` if its frame is too large to try, once it is refused. An
+/// image of more than 8 bits gives its samples little-endian ([`Decoder::decode_into_u16`]). The
+/// rows are a few samples apart in the buffer, and given without the gaps.
 pub fn decode_with(
     decoder: &mut Decoder,
     data: &[u8],
@@ -108,24 +118,83 @@ pub fn decode_with(
     };
     let (width, height) = header.scaled_size(options.scale_eighths);
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        refuse_without_buffer(&header, options, None, |options| {
+            if header.is_wide() {
+                decoder.decode_into_u16(data, options, &mut [], 0)
+            } else {
+                decoder.decode_into(data, options, &mut [], 0)
+            }
+        });
         return None;
     }
-    let stride = width as usize * options.format.bytes_per_pixel();
-    let len = stride * height as usize;
+    let row = width as usize * options.format.bytes_per_pixel();
+    let height = height as usize;
     let result = if header.is_wide() {
-        let mut out = vec![0u16; len];
-        let result = decoder.decode_into_u16(data, options, &mut out, stride);
-        result.map(|_| out.iter().flat_map(|it| it.to_le_bytes()).collect())
+        let run = |out: &mut [u16], stride| decoder.decode_into_u16(data, options, out, stride);
+        let result = decode_rows(row, height, 0xA5A5, run);
+        result.map(|out| out.iter().flat_map(|it| it.to_le_bytes()).collect())
     } else {
-        let mut out = vec![0; len];
-        decoder
-            .decode_into(data, options, &mut out, stride)
-            .map(|_| out)
+        let run = |out: &mut [u8], stride| decoder.decode_into(data, options, out, stride);
+        decode_rows(row, height, 0xA5, run)
     };
     Some(result.map_err(checked))
 }
 
-/// The planes of `data` ([`Decoder::decode_planes_into`]), each row as wide as the plane.
+/// Runs `decode` on rows of `row` samples, [`GAP`] apart, which start as `fill`: panics if a
+/// sample between them changes. Returns the rows, back to back.
+fn decode_rows<S: Copy + PartialEq>(
+    row: usize,
+    height: usize,
+    fill: S,
+    decode: impl FnOnce(&mut [S], usize) -> Result<Header>,
+) -> Result<Vec<S>> {
+    let stride = row + GAP;
+    // No gap after the last row: the buffer is as small as it may be.
+    let mut out = vec![fill; (stride * height).saturating_sub(GAP)];
+    let result = decode(&mut out, stride);
+    let rows = out.chunks(stride);
+    if rows
+        .clone()
+        .any(|it| it.iter().skip(row).any(|&sample| sample != fill))
+    {
+        panic!("a decode wrote between the rows");
+    }
+    result.map(|_| rows.flat_map(|it| it.iter().take(row)).copied().collect())
+}
+
+/// A frame over [`MAX_PIXELS`] is refused, each time with its own error: larger than
+/// `max_frame`, over the limit of pixels, and with no buffer (unless it is not supported, which
+/// is found first). `first` is an error that comes before all of these.
+fn refuse_without_buffer(
+    header: &Header,
+    options: &DecodeOptions,
+    first: Option<Error>,
+    mut decode: impl FnMut(&DecodeOptions) -> Result<Header>,
+) {
+    let small_frame = options.with_max_frame(MAX_SIDE, MAX_SIDE);
+    let few_pixels = options.with_limits(options.limits.with_max_pixels(MAX_PIXELS));
+    for (options, refusal) in [
+        (&small_frame, Error::FrameTooLarge),
+        (&few_pixels, Error::LimitExceeded),
+        (options, Error::InvalidBufferSize),
+    ] {
+        let (width, height) = (header.width, header.height);
+        let error = match decode(options) {
+            Ok(_) => panic!("decoded a frame of {width}x{height} into no buffer"),
+            Err(error) => checked(error),
+        };
+        let expected = first.unwrap_or(refusal);
+        let unsupported =
+            first.is_none() && refusal == Error::InvalidBufferSize && error == Error::Unsupported;
+        if error != expected && !unsupported {
+            panic!("refused a frame of {width}x{height} with {error:?}, not {expected:?}");
+        }
+    }
+}
+
+/// The planes of `data` ([`Decoder::decode_planes_into`]), each row as wide as the plane; `None`
+/// if its frame is too large to try, once it is refused. The rows are a few samples apart in the
+/// buffer, and given without the gaps.
 pub fn decode_planes_with(
     decoder: &mut Decoder,
     data: &[u8],
@@ -136,22 +205,39 @@ pub fn decode_planes_with(
         Err(error) => return Some(Err(checked(error))),
     };
     if u64::from(header.width) * u64::from(header.height) > MAX_PIXELS {
+        let first = header.is_wide().then_some(Error::WrongSampleType);
+        refuse_without_buffer(&header, options, first, |options| {
+            decoder.decode_planes_into(data, options, &mut [], &[])
+        });
         return None;
     }
-    let (mut strides, mut len) = ([0; 4], 0);
-    for (index, stride) in strides
-        .iter_mut()
-        .enumerate()
-        .take(header.components.into())
-    {
+    let (mut sizes, mut strides, mut len) = ([(0, 0); 4], [0; 4], 0);
+    let components = usize::from(header.components);
+    for (index, (size, stride)) in sizes.iter_mut().zip(&mut strides).enumerate() {
+        if index == components {
+            break;
+        }
         let (width, height) = header.plane_size(index)?;
-        *stride = width as usize;
-        len += width as usize * height as usize;
+        *size = (width as usize, height as usize);
+        *stride = size.0 + GAP;
+        len += *stride * size.1;
     }
-    let strides = strides.get(..header.components.into())?;
-    let mut out = vec![0; len];
+    let (sizes, strides) = (sizes.get(..components)?, strides.get(..components)?);
+    let mut out = vec![0xA5; len];
     let result = decoder.decode_planes_into(data, options, &mut out, strides);
-    Some(result.map(|_| out).map_err(checked))
+    let mut rows = Vec::new();
+    let mut planes = out.as_slice();
+    for (&(width, height), &stride) in sizes.iter().zip(strides) {
+        let (plane, rest) = planes.split_at(stride * height);
+        for row in plane.chunks(stride) {
+            if row.iter().skip(width).any(|&sample| sample != 0xA5) {
+                panic!("a decode wrote between the rows of a plane");
+            }
+            rows.extend_from_slice(row.get(..width)?);
+        }
+        planes = rest;
+    }
+    Some(result.map(|_| rows).map_err(checked))
 }
 
 /// The headers alone: what they say holds together, and a decode that succeeds read them too.
@@ -185,15 +271,67 @@ fn checked(error: Error) -> Error {
     error
 }
 
-/// A mode byte, then a JPEG stream.
+/// A small progressive 4:2:0 image (24 by 16, optimized tables) that another is decoded after.
+const OTHER: &[u8] = &[
+    0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x14, 0x0E, 0x0F, 0x12, 0x0F, 0x0D, 0x14, 0x12, 0x10,
+    0x12, 0x17, 0x15, 0x14, 0x18, 0x1E, 0x32, 0x21, 0x1E, 0x1C, 0x1C, 0x1E, 0x3D, 0x2C, 0x2E, 0x24,
+    0x32, 0x49, 0x40, 0x4C, 0x4B, 0x47, 0x40, 0x46, 0x45, 0x50, 0x5A, 0x73, 0x62, 0x50, 0x55, 0x6D,
+    0x56, 0x45, 0x46, 0x64, 0x88, 0x65, 0x6D, 0x77, 0x7B, 0x81, 0x82, 0x81, 0x4E, 0x60, 0x8D, 0x97,
+    0x8C, 0x7D, 0x96, 0x73, 0x7E, 0x81, 0x7C, 0xFF, 0xDB, 0x00, 0x43, 0x01, 0x15, 0x17, 0x17, 0x1E,
+    0x1A, 0x1E, 0x3B, 0x21, 0x21, 0x3B, 0x7C, 0x53, 0x46, 0x53, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C,
+    0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C,
+    0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C,
+    0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0x7C, 0xFF, 0xC2, 0x00, 0x11,
+    0x08, 0x00, 0x10, 0x00, 0x18, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF,
+    0xC4, 0x00, 0x16, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0xFF, 0xC4, 0x00, 0x15, 0x01, 0x01, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0xFF, 0xDA,
+    0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x10, 0x03, 0x10, 0x00, 0x00, 0x01, 0xC5, 0x01, 0xC2, 0x8F,
+    0xFF, 0xC4, 0x00, 0x18, 0x10, 0x00, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x41, 0x11, 0x21, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01,
+    0x00, 0x01, 0x05, 0x02, 0xE6, 0xCA, 0x31, 0x36, 0x7F, 0xFF, 0xC4, 0x00, 0x15, 0x11, 0x01, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11,
+    0xFF, 0xDA, 0x00, 0x08, 0x01, 0x03, 0x01, 0x01, 0x3F, 0x01, 0x47, 0xFF, 0xC4, 0x00, 0x15, 0x11,
+    0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x11, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x02, 0x01, 0x01, 0x3F, 0x01, 0x58, 0x6F, 0xFF, 0xC4,
+    0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x20, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x06, 0x3F, 0x02, 0x5F, 0xFF,
+    0xC4, 0x00, 0x1A, 0x10, 0x01, 0x00, 0x02, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x11, 0x21, 0x41, 0x71, 0x51, 0xFF, 0xDA, 0x00, 0x08, 0x01,
+    0x01, 0x00, 0x01, 0x3F, 0x21, 0x68, 0xAA, 0x5F, 0xB8, 0x0A, 0x0D, 0x4A, 0xAD, 0x76, 0x27, 0x46,
+    0x27, 0x04, 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x10,
+    0xB4, 0x3F, 0xFF, 0xC4, 0x00, 0x17, 0x11, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x11, 0x41, 0xFF, 0xDA, 0x00, 0x08, 0x01,
+    0x03, 0x01, 0x01, 0x3F, 0x10, 0xC1, 0x05, 0x23, 0x7C, 0xBF, 0xFF, 0xC4, 0x00, 0x18, 0x11, 0x01,
+    0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+    0x00, 0x11, 0x21, 0x31, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x02, 0x01, 0x01, 0x3F, 0x10, 0x12, 0xD4,
+    0xB5, 0xDC, 0x5F, 0xFF, 0xC4, 0x00, 0x19, 0x10, 0x01, 0x00, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x11, 0x21, 0x41, 0x31, 0xFF, 0xDA,
+    0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x3F, 0x10, 0x62, 0x14, 0x47, 0x6A, 0x03, 0x46, 0x2F, 0x42,
+    0x39, 0x2C, 0xA4, 0x71, 0xBD, 0x10, 0x84, 0xD5, 0x70, 0x9E, 0x07, 0xA9, 0xFF, 0xD9,
+];
+
+/// A mode byte, then a JPEG stream. A decoder that has decoded another image first, with other
+/// options, gives the same result as a new one.
 pub fn decode(data: &[u8]) {
     let Some((&mode, stream)) = data.split_first() else {
         return;
     };
-    if wants_planes(mode) {
-        let _ = decode_planes_with(&mut Decoder::new(), stream, &options(mode));
-    } else {
-        let _ = decode_with(&mut Decoder::new(), stream, &options(mode));
+    let run = |decoder: &mut Decoder| {
+        if wants_planes(mode) {
+            decode_planes_with(decoder, stream, &options(mode))
+        } else {
+            decode_with(decoder, stream, &options(mode))
+        }
+    };
+    let fresh = run(&mut Decoder::new());
+    let mut used = Decoder::new();
+    let other = options(mode.wrapping_add(1) & 0x9F);
+    if !matches!(decode_with(&mut used, OTHER, &other), Some(Ok(_))) {
+        panic!("the image decoded first does not decode");
+    }
+    if run(&mut used) != fresh {
+        panic!("a decoder that decoded another image first gave another result");
     }
 }
 

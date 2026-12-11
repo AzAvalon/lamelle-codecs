@@ -92,11 +92,54 @@ pub(super) struct PlaneReader<'a> {
     ),
 }
 
+/// The storage of a [`PlaneReader`], which the reader of the next tile, or
+/// of the next decode, takes over.
+#[derive(Default)]
+pub(super) struct ReaderStorage {
+    history: Vec<Vec<PredictionRecord>>,
+    slots: Vec<MacroblockSlot>,
+    high: Vec<[i32; 256]>,
+    high_pass_pattern: Option<CbphpState>,
+}
+
+/// The storage of the plane readers of the tiles read to their end, which
+/// a decode workspace keeps from one decode to the next.
+#[derive(Default)]
+pub(crate) struct ReaderPool(Vec<ReaderStorage>);
+
+impl ReaderPool {
+    /// The storage of a reader, empty when none is kept.
+    pub(super) fn take(&mut self) -> ReaderStorage {
+        self.0.pop().unwrap_or_default()
+    }
+
+    /// Keeps the storage of `reader` for another.
+    pub(super) fn keep(&mut self, reader: PlaneReader<'_>) {
+        self.0.push(ReaderStorage {
+            history: reader.history,
+            slots: reader.slots,
+            high: reader.high,
+            high_pass_pattern: Some(reader.high_pass_pattern),
+        });
+    }
+}
+
+impl core::fmt::Debug for ReaderPool {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("ReaderPool")
+            .field("readers", &self.0.len())
+            .finish()
+    }
+}
+
 impl<'a> PlaneReader<'a> {
     /// The reader of a plane coded in `colour` by `header`, of which the
     /// tile `width` macroblocks wide codes the bands `bands` with the
-    /// quantizers `quantizers`, holding `slots` macroblocks at a time.
+    /// quantizers `quantizers`, holding `slots` macroblocks at a time, in
+    /// `storage`.
     pub(super) fn new(
+        storage: ReaderStorage,
         header: &'a ImagePlaneHeader,
         colour: ColorFormat,
         bands: BandPresence,
@@ -104,16 +147,35 @@ impl<'a> PlaneReader<'a> {
         width: usize,
         slots: usize,
     ) -> Result<Self, TileDecodeError> {
+        let ReaderStorage {
+            mut history,
+            slots: mut slot_storage,
+            mut high,
+            high_pass_pattern,
+        } = storage;
         let syntax = ComponentSyntax::new(colour)?;
         let components = syntax.components();
-        let high = if bands.has_high_pass() {
+        high.clear();
+        if bands.has_high_pass() {
             let count = slots
                 .checked_mul(components)
                 .ok_or(TileDecodeError::ArithmeticOverflow("high-pass row size"))?;
-            vec![[0; 256]; count]
-        } else {
-            Vec::new()
+            high.resize(count, [0; 256]);
+        }
+        let high_pass_pattern = match high_pass_pattern {
+            Some(mut pattern) => {
+                pattern.reset(width, components);
+                pattern
+            }
+            None => CbphpState::new(width, components),
         };
+        history.resize_with(components, Vec::new);
+        for history in &mut history {
+            history.clear();
+            history.reserve(2 * width);
+        }
+        slot_storage.clear();
+        slot_storage.resize(slots, MacroblockSlot::EMPTY);
         Ok(Self {
             syntax,
             header,
@@ -121,11 +183,9 @@ impl<'a> PlaneReader<'a> {
             quantizers,
             entropy: TileEntropyState::new(),
             low_pass_pattern: CbplpState::new(syntax.sampling()),
-            high_pass_pattern: CbphpState::new(width, components),
-            history: (0..components)
-                .map(|_| Vec::with_capacity(2 * width))
-                .collect(),
-            slots: vec![MacroblockSlot::EMPTY; slots],
+            high_pass_pattern,
+            history,
+            slots: slot_storage,
             high,
             steps: (
                 None,
@@ -136,43 +196,6 @@ impl<'a> PlaneReader<'a> {
                 }; MAX_COMPONENTS],
             ),
         })
-    }
-
-    /// [`Self::new`] in the storage of `self`, another tile's reader.
-    pub(super) fn reset(
-        &mut self,
-        header: &'a ImagePlaneHeader,
-        colour: ColorFormat,
-        bands: BandPresence,
-        quantizers: TileQuantizers,
-        width: usize,
-        slots: usize,
-    ) -> Result<(), TileDecodeError> {
-        let syntax = ComponentSyntax::new(colour)?;
-        let components = syntax.components();
-        self.high.clear();
-        if bands.has_high_pass() {
-            let count = slots
-                .checked_mul(components)
-                .ok_or(TileDecodeError::ArithmeticOverflow("high-pass row size"))?;
-            self.high.resize(count, [0; 256]);
-        }
-        self.syntax = syntax;
-        self.header = header;
-        self.bands = bands;
-        self.quantizers = quantizers;
-        self.steps.0 = None;
-        self.entropy = TileEntropyState::new();
-        self.low_pass_pattern = CbplpState::new(syntax.sampling());
-        self.high_pass_pattern.reset(width, components);
-        self.history.resize_with(components, Vec::new);
-        for history in &mut self.history {
-            history.clear();
-            history.reserve(2 * width);
-        }
-        self.slots.clear();
-        self.slots.resize(slots, MacroblockSlot::EMPTY);
-        Ok(())
     }
 
     pub(super) const fn bands(&self) -> BandPresence {

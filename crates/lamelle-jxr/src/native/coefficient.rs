@@ -9,10 +9,13 @@ pub(crate) fn decode_coefficients_reusing(
     parsed: &ParsedCodestream,
     plan: &PreparedPlan,
     arena: &mut CoefficientArena,
+    readers: &mut crate::native::tile_decode::ReaderPool,
     executor: Executor,
 ) -> Result<bool, JxrError> {
-    crate::native::tile_decode::decode_tiles_reusing_on(source, parsed, plan, arena, executor)
-        .map_err(|error| map_tile_error(&error))
+    crate::native::tile_decode::decode_tiles_reusing_on(
+        source, parsed, plan, arena, readers, executor,
+    )
+    .map_err(|error| map_tile_error(&error))
 }
 
 pub(crate) fn map_tile_error(error: &crate::native::tile_decode::TileDecodeError) -> JxrError {

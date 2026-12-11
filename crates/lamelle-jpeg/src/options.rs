@@ -84,7 +84,8 @@ pub struct DecodeOptions {
     pub color_transform: ColorTransform,
     /// Scan data that ends early or is corrupt (a code no table has, a wrong restart marker) is
     /// an error. On by default. Off, the decoder does what libjpeg-turbo does after its warning:
-    /// the rest of the image is grey, or keeps what earlier scans gave it.
+    /// the rest of the image is grey, or keeps what earlier scans gave it. Arithmetic-coded data
+    /// may end early: the rest decodes from zeros, as in libjpeg-turbo, which does not warn.
     pub strict: bool,
     /// The largest frame the caller expects, such as the tile size of a TIFF file: a frame
     /// header that declares more is an error ([`crate::Error::FrameTooLarge`]).

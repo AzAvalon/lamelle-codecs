@@ -139,3 +139,62 @@ fn reduced_scales_are_jxr() {
         }
     }
 }
+
+/// Small streams of soft tiles one macroblock wide, overlap 2, frequency mode, of jxr 0.5.3's
+/// encoder (tests/data/regions): at every scale, a region is the crop of the whole picture at that
+/// scale, for regions of up to 8 × 8 pixels and for those running to the right and bottom edges.
+#[test]
+fn a_region_at_every_scale_is_the_crop_of_the_whole() {
+    let mut decoder = Decoder::new();
+    // every position in an optimised build, a sample of them otherwise
+    let step = if cfg!(miri) || std::env::var_os("LAMELLE_TEST_REDUCED").is_some() {
+        7
+    } else if cfg!(debug_assertions) {
+        3
+    } else {
+        1
+    };
+    for entry in std::fs::read_dir(common::data_dir().join("regions")).unwrap() {
+        let path = entry.unwrap().path();
+        let data = std::fs::read(&path).unwrap();
+        let header = decoder.read_header(&data).unwrap();
+        for scale in [Scale::Full, Scale::Quarter, Scale::Sixteenth] {
+            let whole = DecodeOptions {
+                scale,
+                ..DecodeOptions::default()
+            };
+            // a quarter of a stream without its low-pass band is refused
+            let Ok(size) = decoder.output_size(&data, &whole) else {
+                continue;
+            };
+            let pixels = decode(&mut decoder, &data, &whole, 0).unwrap();
+            let bytes = pixels.len() / (size.width as usize * size.height as usize);
+            let d = scale.denominator();
+            for y in (0..header.height).step_by(step) {
+                for x in (0..header.width).step_by(step) {
+                    for (width, height) in [(1, 1), (8, 3), (3, 8), (8, 8), (u32::MAX, u32::MAX)] {
+                        let region = Region {
+                            x,
+                            y,
+                            width: width.min(header.width - x),
+                            height: height.min(header.height - y),
+                        };
+                        let options = DecodeOptions {
+                            region: Some(region),
+                            ..whole
+                        };
+                        let part = decode(&mut decoder, &data, &options, 3).unwrap();
+                        let left = (x / d) as usize * bytes;
+                        let right = (x + region.width).div_ceil(d) as usize * bytes;
+                        let mut crop = Vec::new();
+                        for row in y / d..(y + region.height).div_ceil(d) {
+                            let start = (row * size.width) as usize * bytes;
+                            crop.extend_from_slice(&pixels[start + left..start + right]);
+                        }
+                        assert!(part == crop, "{} {scale:?} {region:?}", path.display());
+                    }
+                }
+            }
+        }
+    }
+}

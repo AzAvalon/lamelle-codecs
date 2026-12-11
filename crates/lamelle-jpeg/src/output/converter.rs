@@ -102,9 +102,17 @@ impl<'o, S: Sample> Output<'o, S> {
                 samples,
                 top: 0,
                 upsampled,
+                unused: false,
             };
         }
         planes.truncate(count);
+        // Gray takes the Y of YCbCr as it is.
+        if raw_strides.is_none()
+            && color_space == ColorSpace::Ycc
+            && target.format == PixelFormat::Gray
+        {
+            planes.iter_mut().skip(1).for_each(|it| it.unused = true);
+        }
 
         Ok(Self {
             width,
@@ -215,6 +223,9 @@ impl<'o, S: Sample> Output<'o, S> {
                 format,
                 max,
             ),
+            (ColorSpace::Ycc, [luma, _, _]) if format == PixelFormat::Gray => {
+                S::gray(row(luma, y, width)?, out, format, max);
+            }
             (ColorSpace::Ycc, [luma, cb, cr]) => {
                 if S::fused(row(luma, y, width)?, cb, cr, y, out, format) {
                     return Ok(());

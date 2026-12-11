@@ -13,14 +13,14 @@ use crate::native::{
     output_format::{
         AlphaFormatRequest, ComponentPlane, OutputBitDepth, OutputFormatError, OutputFormatRequest,
         PlanarPlane, format_components_into_with_cpu, format_planar_plane_into,
-        format_planar_yuv_into, planar_planes, split_samples, stores_with_vectors,
+        format_planar_yuv_into, planar_planes, split_samples, stores_with_vectors, strided_length,
     },
     reconstruct::{CropWindow, PlanarSamples, ReconstructionSimd},
 };
 
 /// Stores the output of a reduced-resolution decode, whose planes are
-/// reconstructed whole, in `destination`, which must have its type and
-/// length.
+/// reconstructed whole, in `destination`, rows `stride` elements apart,
+/// which must have its type and reach to the end of the last row.
 pub(super) fn format_image_into(
     parsed: &ParsedCodestream,
     plan: &PreparedPlan,
@@ -29,6 +29,7 @@ pub(super) fn format_image_into(
     alpha_reconstruction: Option<&PlanarSamples>,
     cpu: CpuCapabilities,
     destination: DecodedSamplesMut<'_>,
+    stride: usize,
 ) -> Result<super::CpuDecodeIntoOutput, JxrError> {
     fn positioned(plane: &PlanarSamples) -> ComponentPlane<'_> {
         ComponentPlane::positioned(
@@ -43,9 +44,17 @@ pub(super) fn format_image_into(
     let planes: Vec<_> = reconstruction.iter().map(positioned).collect();
     let alpha_plane = alpha_reconstruction.map(positioned);
     let used_simd = if is_planar(output_request.output_color) {
+        contiguous(output_request, alpha_plane.is_some(), stride)?;
         format_planar_yuv_into(&planes, alpha_plane, output_request, cpu, destination)
     } else {
-        format_components_into_with_cpu(&planes, alpha_plane, output_request, cpu, destination)
+        format_components_into_with_cpu(
+            &planes,
+            alpha_plane,
+            output_request,
+            cpu,
+            destination,
+            stride,
+        )
     }
     .map_err(|error| map_output_error(&error))?;
     Ok(super::CpuDecodeIntoOutput {
@@ -78,6 +87,8 @@ struct OutputPlane<'d> {
     crop: CropWindow,
     /// Storage elements in one row.
     row_elements: usize,
+    /// Storage elements from the start of one row to the next.
+    stride: usize,
     /// Next row of the source plane to store.
     next: u32,
     /// Storage of the rows from `next` on.
@@ -86,8 +97,10 @@ struct OutputPlane<'d> {
 
 impl<'d> OutputRows<'d> {
     /// Lays the planes of the output `request` describes over `destination`,
-    /// which must be exactly as long as the output, and divides them among
-    /// strips of the image.
+    /// which must be exactly as long as the output, rows `stride` elements
+    /// apart, and divides them among strips of the image. The elements
+    /// between rows are left as they are. A planar output has its rows
+    /// together: `stride` is that of its first plane.
     ///
     /// `cuts` are the rows of the luma plane, each a whole number of
     /// macroblock rows down the extended plane, where one strip's rows end
@@ -99,6 +112,7 @@ impl<'d> OutputRows<'d> {
         has_alpha: bool,
         cpu: CpuCapabilities,
         destination: DecodedSamplesMut<'d>,
+        stride: usize,
         cuts: &[u32],
     ) -> Result<Vec<Self>, JxrError> {
         if !destination.matches_format(request.pixel_format) {
@@ -109,12 +123,20 @@ impl<'d> OutputRows<'d> {
             ));
         }
         let shapes = plane_shapes(request, has_alpha)?;
-        let total = shapes.iter().try_fold(0_usize, |total, shape| {
-            shape
-                .row_elements
-                .checked_mul(shape.crop.height as usize)
-                .and_then(|elements| total.checked_add(elements))
-        });
+        let total = match shapes.as_slice() {
+            [shape] if shape.stored.is_none() && stride >= shape.row_elements => Some(
+                strided_length(shape.crop.height as usize, shape.row_elements, stride),
+            ),
+            _ if stride == shapes.first().map_or(0, |shape| shape.row_elements) => {
+                shapes.iter().try_fold(0_usize, |total, shape| {
+                    shape
+                        .row_elements
+                        .checked_mul(shape.crop.height as usize)
+                        .and_then(|elements| total.checked_add(elements))
+                })
+            }
+            _ => None,
+        };
         if total != Some(destination.len()) {
             return Err(map_output_error(
                 &OutputFormatError::UnsupportedCombination {
@@ -131,6 +153,11 @@ impl<'d> OutputRows<'d> {
             .collect();
         let mut rest = destination;
         for shape in shapes {
+            let stride = if shape.stored.is_none() {
+                stride
+            } else {
+                shape.row_elements
+            };
             let bottom = shape.crop.y + shape.crop.height;
             let mut next = shape.crop.y;
             for (strip, cut) in strips
@@ -140,7 +167,8 @@ impl<'d> OutputRows<'d> {
                 // A cut is a row of the luma plane; a plane of half its
                 // height is cut at half the row.
                 let end = (cut >> shape.vertical_shift).clamp(next, bottom);
-                let elements = shape.row_elements * (end - next) as usize;
+                // the last row of the output has no elements after it
+                let elements = (stride * (end - next) as usize).min(rest.len());
                 let (remaining, tail) = split_samples(rest, elements);
                 rest = tail;
                 strip.planes.push(OutputPlane {
@@ -151,6 +179,7 @@ impl<'d> OutputRows<'d> {
                         ..shape.crop
                     },
                     row_elements: shape.row_elements,
+                    stride,
                     next,
                     remaining,
                 });
@@ -200,10 +229,19 @@ impl<'d> OutputRows<'d> {
             height: rows.end - rows.start,
             ..plane.crop
         };
-        let elements = plane.row_elements * crop.height as usize;
+        let count = crop.height as usize;
         let empty = DecodedSamplesMut::U8(&mut []);
-        let (destination, remaining) =
-            split_samples(core::mem::replace(&mut plane.remaining, empty), elements);
+        let held = core::mem::replace(&mut plane.remaining, empty);
+        let elements = (plane.stride * count).min(held.len());
+        let (destination, remaining) = split_samples(held, elements);
+        let length = strided_length(count, plane.row_elements, plane.stride);
+        if length > destination.len() {
+            return Err(JxrError::new(
+                JxrErrorKind::InternalInvariant,
+                "output rows exceed their storage",
+            ));
+        }
+        let destination = split_samples(destination, length).0;
         plane.remaining = remaining;
         plane.next = rows.end;
         let result = match plane.stored {
@@ -223,6 +261,7 @@ impl<'d> OutputRows<'d> {
                 OutputFormatRequest { crop, ..request },
                 cpu,
                 destination,
+                plane.stride,
             )
             .map(|_| ()),
         };
@@ -308,6 +347,24 @@ pub(super) fn plane_descriptors(
             Ok(descriptor)
         })
         .collect()
+}
+
+/// Refuses rows of a planar output `request` apart other than those of its
+/// first plane.
+fn contiguous(
+    request: OutputFormatRequest,
+    has_alpha: bool,
+    stride: usize,
+) -> Result<(), JxrError> {
+    let shapes = plane_shapes(request, has_alpha)?;
+    if shapes.first().map(|shape| shape.row_elements) == Some(stride) {
+        Ok(())
+    } else {
+        Err(JxrError::new(
+            JxrErrorKind::InvalidRequest,
+            "rows of a planar output apart",
+        ))
+    }
 }
 
 /// Whether an output colour format is stored as native subsampled planes.

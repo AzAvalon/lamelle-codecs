@@ -1,6 +1,6 @@
 //! The scale of the coefficients a reduced-resolution decode returns.
 
-use crate::types::{BandPresence, OverlapMode, QuantizerSet};
+use crate::types::{BandPresence, QuantizerSet};
 
 use super::{
     QuantizedMacroblock, ReconstructionConfig, ReconstructionError, TilePartition,
@@ -50,102 +50,44 @@ const PROBE_LEVELS: [i32; 4] = [0x1_0001, 0x1_0002, 0x1_0003, 0x1_0004];
 /// the middle one of five.
 const PROBE_EXTENT: usize = 5;
 
-/// What turns the coefficients a reduced decode stops at into the samples
-/// they stand for.
-///
-/// A reduced decode leaves out the block transform and the overlap filtering
-/// that follows it. Both scale a flat area: the transform divides by a power
-/// of two, and the inverse overlap filter raises what its forward filter
-/// lowered, by a factor that is no power of two. A coefficient left at its
-/// own scale would give a picture of the wrong contrast.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum SampleScale {
-    /// The gain of the transform stages alone, as its binary logarithm:
-    /// all there is to undo in an image coded without overlap filtering.
-    Shift(u32),
-    /// The reduced pictures of flat images of opposite levels, between
-    /// which the reduced picture of the component lies as its samples lie
-    /// between those levels.
-    Flat(FlatPictures),
+/// The scale of the samples of a component coded without overlap filtering:
+/// the gain of the transform stages alone, as its binary logarithm, is all
+/// there is to undo.
+pub(super) fn shift(samples: &mut [i32], bits: u32) {
+    for sample in samples {
+        *sample >>= bits;
+    }
 }
 
-/// The unscaled reduced pictures of the flat probe image at every one of
-/// [`PROBE_LEVELS`] and at its negative, as the terms of the line through
-/// them, and the sample of them that is placed like each sample of a
-/// component's reduced picture.
+/// The flat probe image of a component's geometry, and where each sample of
+/// the component's reduced picture lies in the probe's.
 ///
-/// The forward overlap filters round upwards, by half a level and more on
-/// average, and the inverse filters take that back. A reduced decode does
-/// not run them, so the coefficient of a flat area is not in proportion to
-/// its level: it is offset by what the rounding left. Levels of opposite
-/// sign give both the proportion and the offset.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct FlatPictures {
-    /// What a coefficient is multiplied by: the number of pictures, times
-    /// the positive levels less the negative ones.
-    gain: i64,
-    /// The terms for each sample of the pictures, row-major.
-    terms: Vec<FlatTerms>,
-    /// Samples across the pictures.
-    stride: usize,
-    /// For each column of the component's picture, its column here.
+/// The probe has no more than [`PROBE_EXTENT`] macroblocks for each
+/// distinct region extent up to that along each axis, however large the
+/// component: see [`ProbeAxis`]. Components of other sizes, origins and
+/// tiles have the same probe when their regions have the same extents up to
+/// [`PROBE_EXTENT`], and share its [`FlatPictures`].
+pub(super) struct Probe {
+    /// The geometry of the probe image.
+    pub(super) config: ReconstructionConfig,
+    /// Samples of the probe's reduced picture across and down a macroblock.
+    units: (usize, usize),
+    /// Macroblocks across and down the probe.
+    macroblocks: (usize, usize),
+    /// For each column of the component's picture, its column in the probe's.
     columns: Vec<usize>,
-    /// For each row of the component's picture, its row here.
+    /// For each row of the component's picture, its row in the probe's.
     rows: Vec<usize>,
 }
 
-/// What the pictures of the probe hold at one sample.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FlatTerms {
-    /// What a coefficient times the gain is divided by, positive: the
-    /// number of pictures, times the pictures of the positive levels less
-    /// those of the negative ones.
-    divisor: i64,
-    /// What is taken from a coefficient times the gain first: the sum of
-    /// the pictures, which is what rounding added to all of them, times the
-    /// positive levels less the negative ones; less half the divisor, for
-    /// the quotient to round to nearest.
-    bias: i64,
-}
-
-/// What a reduced decode makes of the quantized macroblocks of a component
-/// reconstructed as the configuration says: its unscaled reduced picture.
-pub(super) type ReducedPicture<'a> = dyn Fn(&[QuantizedMacroblock], &ReconstructionConfig) -> Result<Vec<i32>, ReconstructionError>
-    + 'a;
-
-impl SampleScale {
-    /// The scale of the reduced picture of a component reconstructed as
-    /// `config` says, which has `units` samples across and down each
-    /// macroblock, and where the transform stages left out have a gain of
-    /// two to the power `transform_gain_bits`.
-    ///
-    /// Without overlap filtering that gain is the scale. With it the scale
-    /// is measured on the stages themselves: flat images are run through
-    /// [`analyze_component`], the exact inverse of full reconstruction, with
-    /// the decode's `cpu`, and `picture` returns the unscaled reduced
-    /// picture of their macroblocks, given their geometry. Whatever the filters do to a flat area at the
-    /// position of a sample, and whatever the reduced decode leaves undone
-    /// of it, is in those pictures, so every flat area of the component
-    /// comes out at its own level, but for what the forward filters round
-    /// away at that one level and not on average.
-    ///
-    /// The probe image has no more than [`PROBE_EXTENT`] macroblocks for
-    /// each distinct region extent up to that along each axis, however
-    /// large the component: see [`ProbeAxis`].
-    ///
-    /// `picture` is taken as a trait object so that the quarter and the
-    /// sixteenth scale share one copy of this. The reconstruction workspace
-    /// retains the result while its geometry and reduced resolution match.
+impl Probe {
+    /// The probe of a component reconstructed as `config` says, which has
+    /// `units` samples across and down each macroblock of its reduced
+    /// picture.
     pub(super) fn new(
         config: &ReconstructionConfig,
-        transform_gain_bits: u32,
         units: (usize, usize),
-        cpu: CpuCapabilities,
-        picture: &ReducedPicture<'_>,
     ) -> Result<Self, ReconstructionError> {
-        if config.overlap == OverlapMode::None {
-            return Ok(Self::Shift(transform_gain_bits));
-        }
         let tiles = &config.tiles;
         let hard = tiles.hard_boundaries;
         let columns = ProbeAxis::new(
@@ -156,28 +98,110 @@ impl SampleScale {
             filter_regions(&tiles.row_boundaries, &[0, config.macroblocks_y], hard),
             "row",
         )?;
-        let probe_macroblocks = (columns.macroblocks, rows.macroblocks);
         let positions = (
             columns.sample_positions(units.0),
             rows.sample_positions(units.1),
         );
-        let probe_config = ReconstructionConfig {
-            macroblock_origin_x: 0,
-            macroblock_origin_y: 0,
-            macroblocks_x: columns.extent(),
-            macroblocks_y: rows.extent(),
-            tiles: TilePartition {
-                column_boundaries: columns.boundaries,
-                row_boundaries: rows.boundaries,
-                hard_boundaries: true,
+        Ok(Self {
+            config: ReconstructionConfig {
+                macroblock_origin_x: 0,
+                macroblock_origin_y: 0,
+                macroblocks_x: columns.extent(),
+                macroblocks_y: rows.extent(),
+                tiles: TilePartition {
+                    column_boundaries: columns.boundaries,
+                    row_boundaries: rows.boundaries,
+                    hard_boundaries: true,
+                },
+                block_columns: config.block_columns,
+                block_rows: config.block_rows,
+                scale_after_first_transform: config.scale_after_first_transform,
+                overlap: config.overlap,
             },
-            ..config.clone()
-        };
-        let (block_columns, block_rows) = component_block_geometry(config)?;
+            units,
+            macroblocks: (columns.macroblocks, rows.macroblocks),
+            columns: positions.0,
+            rows: positions.1,
+        })
+    }
+}
+
+/// The unscaled reduced pictures of the flat probe image at every one of
+/// [`PROBE_LEVELS`] and at its negative, as the terms of the line through
+/// them: what turns the coefficients a reduced decode stops at into the
+/// samples they stand for.
+///
+/// A reduced decode leaves out the block transform and the overlap filtering
+/// that follows it. Both scale a flat area: the transform divides by a power
+/// of two, and the inverse overlap filter raises what its forward filter
+/// lowered, by a factor that is no power of two. A coefficient left at its
+/// own scale would give a picture of the wrong contrast.
+///
+/// The forward overlap filters round upwards, by half a level and more on
+/// average, and the inverse filters take that back. A reduced decode does
+/// not run them, so the coefficient of a flat area is not in proportion to
+/// its level: it is offset by what the rounding left. Levels of opposite
+/// sign give both the proportion and the offset.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct FlatPictures {
+    /// What a coefficient is multiplied by: the number of pictures, times
+    /// the positive levels less the negative ones.
+    gain: i64,
+    /// The terms for each sample of the pictures, row-major.
+    terms: Vec<FlatTerms>,
+    /// Samples across the pictures.
+    stride: usize,
+}
+
+/// What the pictures of the probe hold at one sample.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FlatTerms {
+    /// What a coefficient times the gain is divided by, positive: the
+    /// number of pictures, times the pictures of the positive levels less
+    /// those of the negative ones.
+    divisor: i64,
+    /// What is taken from a coefficient times the gain first: the sum of
+    /// the pictures, which is what rounding added to all of them, times the
+    /// positive levels less the negative ones; less half the divisor, for
+    /// the quotient to round to nearest.
+    bias: i64,
+    /// The reciprocal of the divisor, which gives the quotient to within one.
+    reciprocal: f64,
+}
+
+/// What a reduced decode makes of the quantized macroblocks of a component
+/// reconstructed as the configuration says: its unscaled reduced picture.
+pub(super) type ReducedPicture<'a> = dyn Fn(&[QuantizedMacroblock], &ReconstructionConfig) -> Result<Vec<i32>, ReconstructionError>
+    + 'a;
+
+impl FlatPictures {
+    /// The pictures of `probe`, the probe of a component coded with overlap
+    /// filtering.
+    ///
+    /// The scale is measured on the stages themselves: flat images are run
+    /// through [`analyze_component`], the exact inverse of full
+    /// reconstruction, with the decode's `cpu`, and `picture` returns the
+    /// unscaled reduced picture of their macroblocks, given their geometry.
+    /// Whatever the filters do to a flat area at the position of a sample,
+    /// and whatever the reduced decode leaves undone of it, is in those
+    /// pictures, so every flat area of the component comes out at its own
+    /// level, but for what the forward filters round away at that one level
+    /// and not on average.
+    ///
+    /// `picture` is taken as a trait object so that the quarter and the
+    /// sixteenth scale share one copy of this. The reconstruction workspace
+    /// retains the result for the probe and the reduced resolution.
+    pub(super) fn new(
+        probe: &Probe,
+        cpu: CpuCapabilities,
+        picture: &ReducedPicture<'_>,
+    ) -> Result<Self, ReconstructionError> {
+        let probe_config = &probe.config;
+        let (block_columns, block_rows) = component_block_geometry(probe_config)?;
         let sample_count =
-            probe_macroblocks.0 * block_columns * 4 * probe_macroblocks.1 * block_rows * 4;
-        let stride = probe_macroblocks.0 * units.0;
-        let length = stride * probe_macroblocks.1 * units.1;
+            probe.macroblocks.0 * block_columns * 4 * probe.macroblocks.1 * block_rows * 4;
+        let stride = probe.macroblocks.0 * probe.units.0;
+        let length = stride * probe.macroblocks.1 * probe.units.1;
         let flat_picture = |level: i32| {
             let unit = QuantizerSet {
                 dc: 1,
@@ -185,8 +209,8 @@ impl SampleScale {
                 high_pass: 1,
             };
             let flat = vec![level; sample_count];
-            let flat = analyze_component(flat, &probe_config, unit, BandPresence::All, cpu)?;
-            let samples = picture(&flat, &probe_config)?;
+            let flat = analyze_component(flat, probe_config, unit, BandPresence::All, cpu)?;
+            let samples = picture(&flat, probe_config)?;
             if samples.len() == length {
                 Ok(samples)
             } else {
@@ -215,40 +239,36 @@ impl SampleScale {
             .map(|(rise, offset)| {
                 let divisor = count.checked_mul(rise).filter(|&divisor| divisor > 0)?;
                 let bias = offset.checked_mul(span)?.checked_sub(divisor / 2)?;
-                Some(FlatTerms { divisor, bias })
+                Some(FlatTerms::new(divisor, bias))
             })
             .collect::<Option<_>>()
             .ok_or(ReconstructionError::ArithmeticOverflow(
                 "reduced-resolution sample scale",
             ))?;
-        Ok(Self::Flat(FlatPictures {
+        Ok(Self {
             gain: count * span,
             terms,
             stride,
-            columns: positions.0,
-            rows: positions.1,
-        }))
+        })
     }
 
-    /// Scales the unscaled reduced picture of the component, row-major in
-    /// `samples`, to the samples it stands for, a band of rows at a time
-    /// through `executor`.
+    /// Scales the unscaled reduced picture of the component whose probe is
+    /// `probe`, row-major in `samples`, to the samples it stands for, a band
+    /// of rows at a time through `executor`.
     pub(super) fn apply(
         &self,
+        probe: &Probe,
         executor: Executor,
         samples: &mut [i32],
     ) -> Result<(), ReconstructionError> {
-        let flat = match self {
-            Self::Shift(bits) => {
-                for sample in samples {
-                    *sample >>= bits;
-                }
-                return Ok(());
-            }
-            Self::Flat(flat) => flat,
-        };
-        let width = flat.columns.len();
-        if samples.len() != width * flat.rows.len() {
+        let width = probe.columns.len();
+        if samples.len() != width * probe.rows.len()
+            || probe.columns.iter().any(|&column| column >= self.stride)
+            || probe
+                .rows
+                .iter()
+                .any(|&row| (row + 1) * self.stride > self.terms.len())
+        {
             return Err(ReconstructionError::InvalidPlaneGeometry(
                 "reduced picture differs from its sample scale",
             ));
@@ -257,11 +277,11 @@ impl SampleScale {
             return Ok(());
         }
         let scale_row = |(row, &flat_row): (&mut [i32], &usize)| {
-            let terms = &flat.terms[flat_row * flat.stride..][..flat.stride];
+            let terms = &self.terms[flat_row * self.stride..][..self.stride];
             row.iter_mut()
-                .zip(&flat.columns)
+                .zip(&probe.columns)
                 .try_for_each(|(sample, &column)| {
-                    *sample = terms[column].level(*sample, flat.gain)?;
+                    *sample = terms[column].level(*sample, self.gain)?;
                     Ok(())
                 })
         };
@@ -271,13 +291,26 @@ impl SampleScale {
             .if_worth(samples.len() > PARALLEL_SAMPLES)
             .try_for_each_chunk(samples, width * band_rows, |index, band| {
                 band.chunks_exact_mut(width)
-                    .zip(&flat.rows[index * band_rows..])
+                    .zip(&probe.rows[index * band_rows..])
                     .try_for_each(scale_row)
             })
     }
 }
 
+/// Magnitude below which the quotient by the reciprocal is a small fraction
+/// of a level off the exact one: its relative error, of three roundings of a
+/// double, is below 2^-51.
+const RECIPROCAL_QUOTIENT: f64 = (1_u64 << 40) as f64;
+
 impl FlatTerms {
+    fn new(divisor: i64, bias: i64) -> Self {
+        Self {
+            divisor,
+            bias,
+            reciprocal: 1.0 / divisor as f64,
+        }
+    }
+
     /// The level of the flat image that has `coefficient` at this sample,
     /// rounded to nearest, given the gain of the pictures.
     ///
@@ -291,9 +324,30 @@ impl FlatTerms {
         }
         // The gain is the sum of a few probe levels, and the bias that of
         // as few 32-bit pictures times as much: neither term nears 64 bits.
-        let level = (i64::from(coefficient) * gain - self.bias).div_euclid(self.divisor);
+        let level = self.quotient(i64::from(coefficient) * gain - self.bias);
         i32::try_from(level)
             .map_err(|_| ReconstructionError::ArithmeticOverflow("reduced-resolution sample"))
+    }
+
+    /// `numerator.div_euclid(self.divisor)`: the floor of the quotient by
+    /// the reciprocal, one up or down as the remainder says, or by division
+    /// where that could be further off.
+    #[inline]
+    fn quotient(self, numerator: i64) -> i64 {
+        let estimate = numerator as f64 * self.reciprocal;
+        if estimate.abs() >= RECIPROCAL_QUOTIENT {
+            return numerator.div_euclid(self.divisor);
+        }
+        // within one of the exact floor, as the estimate is of the quotient
+        let quotient = estimate.floor() as i64;
+        let remainder = numerator - quotient * self.divisor;
+        if remainder < 0 {
+            quotient - 1
+        } else if remainder >= self.divisor {
+            quotient + 1
+        } else {
+            quotient
+        }
     }
 }
 
@@ -386,7 +440,11 @@ const fn probe_offset(offset: usize, extent: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROBE_EXTENT, ProbeAxis, probe_offset};
+    use super::{
+        FlatTerms, PROBE_EXTENT, Probe, ProbeAxis, ReconstructionConfig, TilePartition,
+        probe_offset,
+    };
+    use crate::types::OverlapMode;
 
     #[test]
     fn a_region_keeps_its_ends_and_folds_its_middle_onto_the_probe() {
@@ -431,5 +489,58 @@ mod tests {
         assert!(ProbeAxis::new(&[0, 3, 3], "row").is_err());
         assert!(ProbeAxis::new(&[0, 3, 2], "row").is_err());
         assert!(ProbeAxis::new(&[0], "row").is_err());
+    }
+
+    #[test]
+    fn the_quotient_by_the_reciprocal_is_that_by_division() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed.cast_signed()
+        };
+        for divisor in [1, 2, 3, 7, 1 << 20, 33_554_431, 33_554_432, (1 << 40) + 1] {
+            let terms = FlatTerms::new(divisor, 0);
+            for _ in 0..20_000 {
+                // any numerator of up to 55 bits, and those at and beside a
+                // multiple of the divisor
+                let numerator = next() >> (9 + next().rem_euclid(50));
+                let multiple = (next() >> (9 + next().rem_euclid(50))) / divisor * divisor;
+                for numerator in [numerator, multiple - 1, multiple, multiple + 1] {
+                    assert_eq!(
+                        terms.quotient(numerator),
+                        numerator.div_euclid(divisor),
+                        "{numerator} by {divisor}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn components_whose_regions_reach_five_macroblocks_share_a_probe() {
+        let config = |origin, macroblocks_x, macroblocks_y| ReconstructionConfig {
+            macroblock_origin_x: origin,
+            macroblock_origin_y: origin,
+            macroblocks_x,
+            macroblocks_y,
+            block_columns: 4,
+            block_rows: 4,
+            scale_after_first_transform: false,
+            overlap: OverlapMode::One,
+            tiles: TilePartition {
+                column_boundaries: vec![0, macroblocks_x],
+                row_boundaries: vec![0, macroblocks_y],
+                hard_boundaries: false,
+            },
+        };
+        let small = Probe::new(&config(0, 7, 25), (4, 4)).unwrap();
+        let large = Probe::new(&config(3, 129, 154), (4, 4)).unwrap();
+        assert_eq!(small.config, large.config);
+        assert_eq!(small.config.macroblocks_x, 5);
+        assert_eq!((small.columns.len(), large.rows.len()), (28, 616));
+        let narrow = Probe::new(&config(0, 4, 25), (4, 4)).unwrap();
+        assert_ne!(narrow.config, small.config);
     }
 }

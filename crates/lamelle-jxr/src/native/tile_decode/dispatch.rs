@@ -17,7 +17,9 @@ use super::{
     TileDecodeError, TileLocation,
     frequency::{self, FrequencyPacketRanges, FrequencyRows},
     output::{self, MacroblockRecord, PlaneLayout, PlaneWriter, TileWriters, WriterPool},
-    packet_slice, plane_layouts, prepare_reusable_arena,
+    packet_slice,
+    plane::ReaderPool,
+    plane_layouts, prepare_reusable_arena,
     spatial_tile::{SpatialRows, TilePlanes},
     tile_locations, validate_decode_scope, validate_tile_count,
 };
@@ -40,7 +42,8 @@ pub(super) enum TileRows<'a> {
 impl<'a> TileRows<'a> {
     /// Reads the packet headers of the tile at `location`, which `tile`
     /// plans, and whose band packets `frequency_ranges` locates when the
-    /// image is in frequency mode.
+    /// image is in frequency mode. Its plane readers take their storage from
+    /// `readers`.
     fn open(
         source: &'a [u8],
         parsed: &'a ParsedCodestream,
@@ -48,7 +51,7 @@ impl<'a> TileRows<'a> {
         frequency_ranges: Option<FrequencyPacketRanges>,
         location: TileLocation,
         tile: &TilePlan,
-        spare: Option<Self>,
+        readers: &mut ReaderPool,
     ) -> Result<Self, TileDecodeError> {
         let expected_macroblocks = location
             .width
@@ -80,22 +83,25 @@ impl<'a> TileRows<'a> {
             .map_err(|_| TileDecodeError::ArithmeticOverflow("tile width conversion"))?;
         let height = usize::try_from(location.height)
             .map_err(|_| TileDecodeError::ArithmeticOverflow("tile height conversion"))?;
-        Ok(match (frequency_ranges, spare) {
-            (Some(ranges), Some(Self::Frequency(mut rows)))
-                if rows.plane_count() == 1 + usize::from(planes.alpha.is_some()) =>
-            {
-                rows.reopen(source, planes, ranges, width, height)?;
-                Self::Frequency(rows)
-            }
-            (Some(ranges), _) => Self::Frequency(Box::new(FrequencyRows::open(
-                source, planes, ranges, width, height,
+        Ok(match frequency_ranges {
+            Some(ranges) => Self::Frequency(Box::new(FrequencyRows::open(
+                source, planes, ranges, width, height, readers,
             )?)),
-            (None, _) => Self::Spatial(Box::new(SpatialRows::open(
+            None => Self::Spatial(Box::new(SpatialRows::open(
                 packet_slice(source, tile.packet_range)?,
                 planes,
                 width,
+                readers,
             )?)),
         })
+    }
+
+    /// Keeps the storage of the plane readers in `readers`.
+    fn release(self, readers: &mut ReaderPool) {
+        match self {
+            Self::Spatial(rows) => rows.release(readers),
+            Self::Frequency(rows) => rows.release(readers),
+        }
     }
 
     /// Reads macroblock row `y` of the tile, which follows the rows already
@@ -134,13 +140,15 @@ fn frequency_ranges(
     }
 }
 
-/// Reads every selected tile to its end, each into its own windows.
+/// Reads every selected tile to its end, each into its own windows, with
+/// the storage of the plane readers of `readers`.
 pub(super) fn decode_packets(
     source: &[u8],
     parsed: &ParsedCodestream,
     plan: &PreparedPlan,
     locations: &[TileLocation],
     tiles: Vec<TileWriters<'_, usize>>,
+    readers: &mut ReaderPool,
     executor: Executor,
 ) -> Result<Vec<DecodedRows>, TileDecodeError> {
     let _ = executor;
@@ -150,7 +158,6 @@ pub(super) fn decode_packets(
     let frequency_ranges = frequency_ranges(source, parsed, plan, locations.len())?;
     let mut decoded = Vec::with_capacity(tiles.len());
     // One tile after the other, each reader taking the storage of the last.
-    let mut spare = None;
     for selected in tiles {
         let (index, mut writers) = (selected.tile, selected.writers);
         let location = *locations
@@ -167,13 +174,13 @@ pub(super) fn decode_packets(
             plan.tiles
                 .get(index)
                 .ok_or(TileDecodeError::InvalidPlan("tile plan"))?,
-            spare.take(),
+            readers,
         )?;
         for y in 0..location.height as usize {
             rows.decode_row(y, &mut writers)?;
         }
         rows.finish()?;
-        spare = Some(rows);
+        rows.release(readers);
         let records = writers
             .into_iter()
             .map(PlaneWriter::finish)
@@ -213,17 +220,19 @@ pub(crate) struct BandDecoder<'a> {
     pool: WriterPool,
     /// What the tiles of a band decoded, kept from band to band.
     decoded: Vec<DecodedRows>,
-    /// Readers of tiles read to their end, whose storage the next tiles take.
-    spare: Vec<TileRows<'a>>,
+    /// The storage of the readers of tiles read to their end, which the
+    /// next tiles take.
+    readers: &'a mut ReaderPool,
 }
 
 impl<'a> BandDecoder<'a> {
-    /// Prepares to read the tiles `plan` selects, the tiles of a band side
-    /// by side through `executor`.
+    /// Prepares to read the tiles `plan` selects, their plane readers in the
+    /// storage of `readers`.
     pub(crate) fn new(
         source: &'a [u8],
         parsed: &'a ParsedCodestream,
         plan: &'a PreparedPlan,
+        readers: &'a mut ReaderPool,
     ) -> Result<Self, TileDecodeError> {
         validate_decode_scope(parsed)?;
         validate_tile_count(plan)?;
@@ -256,7 +265,7 @@ impl<'a> BandDecoder<'a> {
             row: 0,
             pool: WriterPool::default(),
             decoded: Vec::new(),
-            spare: Vec::new(),
+            readers,
         })
     }
 
@@ -291,7 +300,7 @@ impl<'a> BandDecoder<'a> {
                     ranges,
                     self.locations[index],
                     &self.plan.tiles[index],
-                    self.spare.pop(),
+                    self.readers,
                 )?;
                 self.open.push((index, reader));
             }
@@ -352,8 +361,9 @@ impl<'a> BandDecoder<'a> {
         }
         self.row = band.end;
         if last {
-            self.spare
-                .extend(self.open.drain(..).map(|(_, reader)| reader));
+            for (_, reader) in self.open.drain(..) {
+                reader.release(self.readers);
+            }
             self.finished_tile_rows += 1;
         }
         Ok((band.end - band.start, reused))
