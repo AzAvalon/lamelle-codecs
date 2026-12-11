@@ -25,7 +25,8 @@ no size, as libtiff writes them for tiles of 192 KiB, takes no more memory than 
 size. `decode_prefix_into` decodes the start of the content, up to the end of the buffer, for
 streams cut at a known size; there the block that the buffer ends in is decoded behind a copy of
 the window, and `Limits::max_window_log` refuses larger windows first. `decode_to_vec` returns a
-vector of at most a given size. Checksums are verified where frames have them (`DecodeOptions`
+vector of at most a given size: with untrusted input, that size is the bound against a
+decompression bomb. Checksums are verified where frames have them (`DecodeOptions`
 turns that off). Frames that need a dictionary are refused.
 
 All unsafe code is in the `simd` module: the kernels of Bun's decoder, assembly for x86-64 with
