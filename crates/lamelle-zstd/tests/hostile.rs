@@ -159,3 +159,29 @@ fn matches_before_the_start_are_refused() {
         "{result:?}"
     );
 }
+
+/// `decode_to_vec` starts from the size of the first frame. When that is 0 (a skippable frame, or
+/// an empty frame) and more frames follow, it grows the vector and ends: it used to double 0
+/// forever.
+#[test]
+fn a_first_frame_of_size_0_does_not_stop_decode_to_vec() {
+    let hello = [
+        0x28, 0xB5, 0x2F, 0xFD, 0x24, 0x05, 0x29, 0x00, 0x00, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0xA3,
+        0x6D, 0x9F, 0x88,
+    ];
+    let skippable = [0x50, 0x2A, 0x4D, 0x18, 0x00, 0x00, 0x00, 0x00];
+    // a single segment of size 0, then the last block: raw, empty
+    let empty = [0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x00, 0x01, 0x00, 0x00];
+    for first in [&skippable[..], &empty] {
+        let frames = [first, &hello].concat();
+        assert_eq!(lamelle_zstd::frame_content_size(&frames), Ok(Some(0)));
+        assert_eq!(
+            Decoder::new().decode_to_vec(&frames, 1 << 20).as_deref(),
+            Ok(&b"hello"[..])
+        );
+        assert_eq!(
+            Decoder::new().decode_to_vec(&frames, 4),
+            Err(Error::DstSizeTooSmall)
+        );
+    }
+}

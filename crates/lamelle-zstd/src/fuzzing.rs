@@ -116,6 +116,18 @@ pub fn decode(data: &[u8]) {
     };
     let mode = Mode::new(mode, stream);
     let all = decode_on_every_isa(stream, mode);
+    // Into a vector of the same size at most, the same result.
+    if !mode.prefix {
+        let mut decoder = Decoder::new();
+        decoder.set_options(DecodeOptions::new().with_verify_checksum(mode.verify_checksum));
+        let to_vec = decoder
+            .decode_to_vec(stream, mode.output_len)
+            .map_err(checked);
+        assert_eq!(
+            to_vec, all,
+            "decode_to_vec gives another result than decode_into"
+        );
+    }
     // What a prefix holds is the start of all of it.
     if let (false, Ok(all)) = (mode.prefix, &all) {
         let len = all.len() / 2;

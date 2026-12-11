@@ -9,6 +9,11 @@ use crate::options::DecodeOptions;
 use crate::output::Output;
 use crate::xxhash::XxHash64;
 
+/// How many bytes before the content of a block the block decoder gets (fewer for the first block
+/// of a frame with a short header: the magic number, a header of 2 bytes and the block header
+/// make 9).
+const BLOCK_LEAD: usize = 16;
+
 /// Decodes zstd frames into buffers of the caller. One decoder serves many inputs in turn (the
 /// tiles of a slide): it keeps its tables, so that decoding allocates nothing once a frame of
 /// the same kind has been decoded.
@@ -76,12 +81,18 @@ impl Decoder {
     /// Decodes all of `src` into a new vector of at most `capacity` bytes (and
     /// [`crate::Limits::max_output`]). Frames that do not declare their size may be decoded more
     /// than once, into larger vectors.
+    ///
+    /// `capacity` is what bounds the memory against a decompression bomb (a few bytes of RLE
+    /// blocks declare gigabytes): with untrusted input, pass the most you accept, not
+    /// `usize::MAX`.
     pub fn decode_to_vec(&mut self, src: &[u8], capacity: usize) -> Result<Vec<u8>> {
+        const FIRST_GUESS_MIN: usize = 64 << 10;
         let most = capacity.min(self.options.limits.max_output);
+        // the size of the first frame only: 0 for a skippable frame, and other frames may follow
         let declared = crate::frame_content_size(src).ok().flatten();
         let declared = declared.and_then(|it| usize::try_from(it).ok());
-        let mut len = declared
-            .unwrap_or_else(|| src.len().saturating_mul(4).max(64 << 10))
+        let mut len = (declared.filter(|&it| it != 0))
+            .unwrap_or_else(|| src.len().saturating_mul(4).max(FIRST_GUESS_MIN))
             .min(most);
         loop {
             let mut out = Vec::new();
@@ -94,7 +105,8 @@ impl Decoder {
                     return Ok(out);
                 }
                 Err(Error::DstSizeTooSmall) if len < most => {
-                    len = len.saturating_mul(2).min(most);
+                    // grows from any guess, 0 included
+                    len = len.saturating_mul(2).max(FIRST_GUESS_MIN).min(most);
                 }
                 Err(error) => return Err(error),
             }
@@ -158,9 +170,12 @@ impl Decoder {
                 return Err(Error::SrcSizeWrong);
             }
             let written = out.written() - history_start;
-            let so_far = frame
-                .get(..frame.len() - rest.len())
-                .ok_or(Error::Internal)?;
+            // the block and the bytes before it, which the bit readers may load. Not the whole
+            // frame: they count bits from the start of this slice, and 8 times the length of a
+            // frame over 256 MiB overflows `isize` on 32-bit targets.
+            let end = frame.len() - rest.len();
+            let start = end.saturating_sub(content.len() + BLOCK_LEAD);
+            let so_far = frame.get(start..end).ok_or(Error::Internal)?;
             let room = out.room();
             let destination = Destination::new(out, header, written, room);
             let len = match self
