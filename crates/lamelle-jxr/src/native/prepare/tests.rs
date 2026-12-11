@@ -19,7 +19,7 @@ fn coded_region_bounds_include_overlap_and_chroma_halos() {
     };
     let bounds = |overlap, internal, output, scale| {
         let interpolated = interpolates_chroma(internal, output, scale);
-        reconstruction_bounds([8, 0], [8, 8], overlap, interpolated, region).unwrap()
+        reconstruction_bounds([8, 0], [8, 8], overlap, interpolated, scale, region).unwrap()
     };
     assert_eq!(
         bounds(OverlapMode::One, 0, 0, DecodeScale::Full),
@@ -43,9 +43,14 @@ fn coded_region_bounds_include_overlap_and_chroma_halos() {
         bounds(OverlapMode::None, 1, 1, DecodeScale::Full),
         [3, 1, 4, 2]
     );
+    // A reduced decode with overlap: two macroblocks on each side.
     assert_eq!(
         bounds(OverlapMode::One, 1, 7, DecodeScale::Sixteenth),
-        [2, 0, 5, 3]
+        [1, 0, 6, 4]
+    );
+    assert_eq!(
+        bounds(OverlapMode::Two, 0, 0, DecodeScale::Quarter),
+        [1, 0, 6, 4]
     );
 }
 
