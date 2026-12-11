@@ -11,6 +11,11 @@ env:
   CARGO_TERM_COLOR: always
 
 # read-only token unless a job asks for more
+# a new push to a pull request cancels its older run; every other event runs in a group of its own
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
