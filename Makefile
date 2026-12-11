@@ -220,6 +220,7 @@ bench-zstd:
 JXR_CORPORA ?= zeiss-2056 zeiss-1024 zeiss-small zeiss-bgr48 syn-gray8 syn-gray16 syn-rgb24 syn-rgb48 syn-chroma
 JXR_BENCH_OUT ?= $(CURDIR)/target/bench-jxr
 JXR_BENCH_ROUNDS ?= 9
+JXR_BENCH_REPS ?= $(BENCH_REPS)
 JXRLIB_DIR ?=
 
 ## The JPEG XR benchmark: lamelle-jxr, jxr, petunia-jpeg-xr, openreadout-jpegxr (and jxrlib with
@@ -228,7 +229,7 @@ JXRLIB_DIR ?=
 bench-jxr:
 	cargo build --release --locked -p lamelle-codecs-bench --bin bench-jxr
 	$(if $(JXRLIB_DIR),bench/jxrlib/build.sh $(JXRLIB_DIR) $(JXR_BENCH_OUT)/jxrlib)
-	taskset -c $(BENCH_CPU) target/release/bench-jxr run --rounds $(JXR_BENCH_ROUNDS) --reps $(BENCH_REPS) \
+	taskset -c $(BENCH_CPU) target/release/bench-jxr run --rounds $(JXR_BENCH_ROUNDS) --reps $(JXR_BENCH_REPS) \
 		$(foreach c,$(JXR_CORPORA),--corpus $(c)=$(JXR_CORPUS_DIR)/$(c)) \
 		$(if $(JXRLIB_DIR),--external jxrlib=$(JXR_BENCH_OUT)/jxrlib/jxrlib-bench) \
 		--flags "$$(rustc -V), RUSTFLAGS from .cargo/config.toml" --out $(JXR_BENCH_OUT)
