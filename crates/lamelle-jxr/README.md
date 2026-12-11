@@ -11,14 +11,18 @@ gives the same pixels, which are jxrlib's at full size.
   [`Decoder::decode_into_u16`] for 9 to 16 bits (BGR48, Gray16, RGBA64).
 - A region ([`DecodeOptions::region`]) and reduced scales: 1/4 (DC and low-pass bands) and 1/16
   (DC band), which read and keep only those bands (frequency-mode streams).
-- [`Limits`]: the pixels and the memory a decode may take, checked from the headers before
-  anything is allocated.
+- [`Limits`]: the pixels and the memory a decode may take, checked from the headers before the
+  decode allocates for the image. Reading the headers (and [`read_header`]) takes memory in
+  proportion to the input, not to what the headers declare.
 - A [`Decoder`] keeps its working memory between decodes. It never starts a thread: tiles are
   independent, so the caller decodes them in parallel, one `Decoder` per thread.
 - Pixel formats: gray, RGB and BGR of 8 and 16 bits, with or without alpha (interleaved or
   planar), any chroma sampling, overlap 0, 1 or 2, spatial or frequency mode, tiled or not.
-  Others (1-bit, fixed point, half, float, RGBE, CMYK, n-component) are refused with
-  [`Error::Unsupported`].
+  Others (1-bit, fixed point, half, float, packed RGB, RGBE, CMYK, n-component) are refused
+  with [`Error::Unsupported`].
+- Orientation is not applied: the codestream's `ORIENTATION` and the container's spatial
+  transformation (rotations, flips) are read but not reported, and the pixels come in coded
+  order.
 - Untrusted input: checked arithmetic, limits before allocation, an error and never a panic on
   any input (fuzzed).
 - Feature `simd` (default): vector kernels (SSE2, AVX2, NEON, WebAssembly `simd128`), chosen at

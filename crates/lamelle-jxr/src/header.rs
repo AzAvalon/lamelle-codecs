@@ -47,6 +47,10 @@ pub enum Chroma {
 }
 
 /// The headers of a JPEG XR image.
+///
+/// Orientation is neither reported nor applied: the codestream's `ORIENTATION` and the
+/// container's spatial transformation (rotations, flips) are read and left out, and the decoders
+/// give the pixels in coded order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Header {
     /// Width in pixels.
