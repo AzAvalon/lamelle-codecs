@@ -2,7 +2,9 @@
 //! and the subsampling an encoder forms those planes with, both as streams
 //! of rows.
 
-use crate::math::sampling::{ChromaCentering, upsample_chroma_pair};
+use crate::math::sampling::{
+    ChromaCentering, short_samples, upsample_chroma_pair, upsample_short_pair,
+};
 use crate::types::ChromaSampling;
 
 use core::ops::Range;
@@ -171,30 +173,35 @@ impl ChromaRows for WholePlane<'_> {
 
 /// Interpolates one chroma row to `output`, twice as wide. The row's end
 /// samples stand in for the neighbours beyond them.
-fn widen_row(
-    row: &[i32],
-    centering: ChromaCentering,
-    output: &mut [i32],
-) -> Result<(), ReconstructionError> {
+fn widen_row(row: &[i32], centering: ChromaCentering, output: &mut [i32]) {
     let pairs = output.as_chunks_mut::<2>().0;
     debug_assert_eq!(pairs.len(), row.len());
     let Some(last) = row.len().min(pairs.len()).checked_sub(1) else {
-        return Ok(());
+        return;
     };
-    let interpolate = |previous, current, next| {
-        upsample_chroma_pair(previous, current, next, centering)
-            .map_err(|_| ReconstructionError::ArithmeticOverflow("horizontal chroma interpolation"))
-    };
-    pairs[0] = interpolate(row[0], row[0], row[1.min(last)])?;
+    pairs[0] = upsample_chroma_pair(row[0], row[0], row[1.min(last)], centering);
     // Between the ends every sample has both neighbours, and the loop is
     // one the compiler writes with vectors.
-    for (pair, window) in pairs[1..].iter_mut().zip(row.windows(3)) {
-        *pair = interpolate(window[0], window[1], window[2])?;
+    if last >= 2 {
+        let middle = pairs[1..last].iter_mut();
+        let sources = row[..last - 1]
+            .iter()
+            .zip(&row[1..last])
+            .zip(&row[2..=last]);
+        if short_samples(row) {
+            let weights = centering.coefficients();
+            for (pair, ((&previous, &current), &next)) in middle.zip(sources) {
+                *pair = upsample_short_pair(previous, current, next, weights);
+            }
+        } else {
+            for (pair, ((&previous, &current), &next)) in middle.zip(sources) {
+                *pair = upsample_chroma_pair(previous, current, next, centering);
+            }
+        }
     }
     if last > 0 {
-        pairs[last] = interpolate(row[last - 1], row[last], row[last])?;
+        pairs[last] = upsample_chroma_pair(row[last - 1], row[last], row[last], centering);
     }
-    Ok(())
 }
 
 /// Interpolates the chroma row `current` to the two rows `even` and `odd`
@@ -204,14 +211,19 @@ fn double_row(
     centering: ChromaCentering,
     even: &mut [i32],
     odd: &mut [i32],
-) -> Result<(), ReconstructionError> {
+) {
+    let outputs = even.iter_mut().zip(odd);
     let sources = previous.iter().zip(current).zip(next);
-    for ((even, odd), ((&previous, &current), &next)) in even.iter_mut().zip(odd).zip(sources) {
-        [*even, *odd] = upsample_chroma_pair(previous, current, next, centering).map_err(|_| {
-            ReconstructionError::ArithmeticOverflow("vertical chroma interpolation")
-        })?;
+    if short_samples(previous) && short_samples(current) && short_samples(next) {
+        let weights = centering.coefficients();
+        for ((even, odd), ((&previous, &current), &next)) in outputs.zip(sources) {
+            [*even, *odd] = upsample_short_pair(previous, current, next, weights);
+        }
+    } else {
+        for ((even, odd), ((&previous, &current), &next)) in outputs.zip(sources) {
+            [*even, *odd] = upsample_chroma_pair(previous, current, next, centering);
+        }
     }
-    Ok(())
 }
 
 /// One chroma component interpolated to full resolution as its rows are
@@ -294,7 +306,7 @@ impl ChromaStrip {
         let Some(centering_y) = geometry.centering_y else {
             for row in self.interpolated..finished {
                 let output = self.window.append(1);
-                widen_row(source.rows(row..row + 1), geometry.centering_x, output)?;
+                widen_row(source.rows(row..row + 1), geometry.centering_x, output);
             }
             self.interpolated = self.interpolated.max(finished);
             source.release(self.interpolated);
@@ -313,11 +325,11 @@ impl ChromaStrip {
                 centering_y,
                 even,
                 odd,
-            )?;
+            );
             let output = self.window.append(2);
             let (first, second) = output.split_at_mut(width * 2);
-            widen_row(even, geometry.centering_x, first)?;
-            widen_row(odd, geometry.centering_x, second)?;
+            widen_row(even, geometry.centering_x, first);
+            widen_row(odd, geometry.centering_x, second);
             self.interpolated += 1;
         }
         source.release(self.interpolated.saturating_sub(1));

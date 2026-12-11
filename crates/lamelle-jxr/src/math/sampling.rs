@@ -1,8 +1,6 @@
 //! Exact integer interpolation used by the T.832 example chroma upsampler,
 //! and the decimation an encoder pairs with it.
 
-use crate::math::arithmetic::MathError;
-
 /// A known chroma-grid offset in quarter-luma-sample units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChromaCentering(u8);
@@ -38,17 +36,49 @@ impl ChromaCentering {
 /// policy. Arithmetic and `+4` rounding follow T.832 Table 180 exactly, for
 /// samples of any size: each output lies between the two samples it weighs.
 #[inline]
-pub fn upsample_chroma_pair(
+#[must_use]
+pub const fn upsample_chroma_pair(
     previous: i32,
     current: i32,
     next: i32,
     centering: ChromaCentering,
-) -> Result<[i32; 2], MathError> {
+) -> [i32; 2] {
     let [h0, h1, h2, h3] = centering.coefficients();
-    Ok([
+    [
         weighted_pair(previous, h2, current, h3),
         weighted_pair(current, h0, next, h1),
-    ])
+    ]
+}
+
+/// Bits of the magnitude of a short sample: the sum of Table 180 over short
+/// samples, eight times the larger of them plus four, needs no more than 31.
+pub const SHORT_SAMPLE_BITS: u32 = 27;
+
+/// Whether every one of `samples` is short ([`SHORT_SAMPLE_BITS`]).
+#[inline]
+#[must_use]
+pub fn short_samples(samples: &[i32]) -> bool {
+    // the magnitudes, or-ed: below the bound when each of them is
+    let magnitudes = samples.iter().fold(0_u32, |magnitudes, &sample| {
+        magnitudes | sample.unsigned_abs()
+    });
+    magnitudes < 1 << SHORT_SAMPLE_BITS
+}
+
+/// [`upsample_chroma_pair`] of short samples ([`SHORT_SAMPLE_BITS`]), with
+/// the coefficients of the centering: the sum of Table 180 as it is.
+#[inline]
+#[must_use]
+pub const fn upsample_short_pair(
+    previous: i32,
+    current: i32,
+    next: i32,
+    [h0, h1, h2, h3]: [i32; 4],
+) -> [i32; 2] {
+    [
+        (previous * h2 + current * h3 + 4) >> 3,
+        (current * h0 + next * h1 + 4) >> 3,
+    ]
 }
 
 /// `(first * first_weight + second * second_weight + 4) >> 3` for weights
@@ -68,7 +98,10 @@ const fn weighted_pair(first: i32, first_weight: i32, second: i32, second_weight
 
 #[cfg(test)]
 mod tests {
-    use super::{ChromaCentering, upsample_chroma_pair};
+    use super::{
+        ChromaCentering, SHORT_SAMPLE_BITS, short_samples, upsample_chroma_pair,
+        upsample_short_pair,
+    };
 
     #[test]
     fn interpolation_preserves_constant_extremes_and_rounds_their_midpoint() {
@@ -76,7 +109,7 @@ mod tests {
             let centering = ChromaCentering::new(value).unwrap();
             for sample in [i32::MAX, i32::MIN] {
                 assert_eq!(
-                    upsample_chroma_pair(sample, sample, sample, centering).unwrap(),
+                    upsample_chroma_pair(sample, sample, sample, centering),
                     [sample, sample]
                 );
             }
@@ -87,8 +120,7 @@ mod tests {
                 i32::MAX,
                 i32::MIN,
                 ChromaCentering::new(0).unwrap()
-            )
-            .unwrap(),
+            ),
             [i32::MAX, 0]
         );
     }
@@ -122,7 +154,7 @@ mod tests {
                 for current in samples {
                     for next in [previous, current, samples[usize::from(value) * 9]] {
                         assert_eq!(
-                            upsample_chroma_pair(previous, current, next, centering).unwrap(),
+                            upsample_chroma_pair(previous, current, next, centering),
                             [
                                 exact(previous, h2, current, h3),
                                 exact(current, h0, next, h1)
@@ -136,9 +168,33 @@ mod tests {
     }
 
     #[test]
+    fn short_samples_sum_as_they_are() {
+        let bound = (1 << SHORT_SAMPLE_BITS) - 1;
+        assert!(short_samples(&[0, bound, -bound, 7]));
+        assert!(!short_samples(&[0, bound + 1]));
+        assert!(!short_samples(&[-bound - 1, 0]));
+        assert!(!short_samples(&[i32::MIN]));
+        let samples = [-bound, -bound + 5, -9, -1, 0, 3, 8, bound - 3, bound];
+        for value in 0..=4 {
+            let centering = ChromaCentering::new(value).unwrap();
+            for previous in samples {
+                for current in samples {
+                    for next in samples {
+                        assert_eq!(
+                            upsample_short_pair(previous, current, next, centering.coefficients()),
+                            upsample_chroma_pair(previous, current, next, centering),
+                            "{previous} {current} {next} at centering {value}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn centering_zero_aligns_even_output_with_current_sample() {
         assert_eq!(
-            upsample_chroma_pair(0, 8, 16, ChromaCentering::new(0).unwrap()).unwrap(),
+            upsample_chroma_pair(0, 8, 16, ChromaCentering::new(0).unwrap()),
             [8, 12]
         );
     }
@@ -146,7 +202,7 @@ mod tests {
     #[test]
     fn centering_four_aligns_odd_output_with_current_sample() {
         assert_eq!(
-            upsample_chroma_pair(0, 8, 16, ChromaCentering::new(4).unwrap()).unwrap(),
+            upsample_chroma_pair(0, 8, 16, ChromaCentering::new(4).unwrap()),
             [4, 8]
         );
     }
@@ -154,7 +210,7 @@ mod tests {
     #[test]
     fn negative_interpolation_uses_normative_signed_shift() {
         assert_eq!(
-            upsample_chroma_pair(-9, -4, 3, ChromaCentering::new(2).unwrap()).unwrap(),
+            upsample_chroma_pair(-9, -4, 3, ChromaCentering::new(2).unwrap()),
             [-5, -2]
         );
     }
