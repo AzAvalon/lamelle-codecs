@@ -45,6 +45,9 @@ pub(crate) struct Plane<S> {
     pub(super) samples: Vec<S>,
     pub(super) top: usize,
     pub(super) upsampled: Vec<S>,
+    /// The pixels do not take this component (the chroma of gray pixels from YCbCr): its blocks
+    /// are not transformed, as libjpeg's `component_needed`.
+    pub(super) unused: bool,
 }
 
 impl<S> Default for Plane<S> {
@@ -59,6 +62,7 @@ impl<S> Default for Plane<S> {
             samples: Vec::new(),
             top: 0,
             upsampled: Vec::new(),
+            unused: false,
         }
     }
 }
@@ -81,6 +85,11 @@ impl<S: Sample> Plane<S> {
         self.samples.get_mut(start..).unwrap_or_default()
     }
 
+    /// Whether the pixels do not take this component.
+    pub(crate) fn is_unused(&self) -> bool {
+        self.unused
+    }
+
     /// Transforms `blocks`, the first of which is at `x` and `y`, counted in blocks.
     pub(crate) fn put(
         &mut self,
@@ -89,6 +98,9 @@ impl<S: Sample> Plane<S> {
         x: usize,
         y: usize,
     ) -> Result<()> {
+        if self.unused {
+            return Ok(());
+        }
         let (size, stride) = (self.block_size, self.stride);
         let out = self.rows_from_mut(y * size).get_mut(x * size..);
         let out = out.unwrap_or_default();
@@ -122,10 +134,12 @@ impl<S: Sample> Plane<S> {
 
     /// Repeats the first and last sample of each row, for blending.
     pub(super) fn fill_margins(&mut self) {
-        if !matches!(
-            self.upsampling,
-            Upsampling::BlendH2V1 | Upsampling::BlendH2V2
-        ) {
+        if self.unused
+            || !matches!(
+                self.upsampling,
+                Upsampling::BlendH2V1 | Upsampling::BlendH2V2
+            )
+        {
             return;
         }
         for row in self.samples.chunks_exact_mut(self.stride) {

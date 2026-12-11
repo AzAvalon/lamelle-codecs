@@ -91,6 +91,9 @@ impl Coefficients {
         for strip in 0..strips {
             let components = frame.components().iter().zip(&mut output.planes);
             for (index, (component, plane)) in components.enumerate() {
+                if plane.is_unused() {
+                    continue;
+                }
                 let Grid { wide, high } = frame.size_in_blocks(*component);
                 let quant = wrapped(&quant.tables, index);
                 let row = |y| {
