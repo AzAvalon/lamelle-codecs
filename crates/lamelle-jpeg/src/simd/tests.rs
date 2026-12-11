@@ -188,7 +188,16 @@ fn check_fused<S: Simd<L>, const L: usize>(s: S) {
                     &mut rgb,
                 )
             };
-            let whole = if width < 16 * L { 0 } else { width & !1 };
+            // none on SSE2
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            let skipped = !S::BYTE_SHUFFLE;
+            #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+            let skipped = false;
+            let whole = if skipped || width < 16 * L {
+                0
+            } else {
+                width & !1
+            };
             assert_eq!(done, whole, "width {width}");
             assert_eq!(
                 rgb[..3 * done],

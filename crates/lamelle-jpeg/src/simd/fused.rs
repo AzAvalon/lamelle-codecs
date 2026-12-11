@@ -90,7 +90,7 @@ fn chroma<S: Simd<L>, const L: usize, const TWO_ROWS: bool>(
 
 /// Converts a row: `y` has a sample per pixel, `cb` and `cr` one per two pixels (`[near, far]`,
 /// one sample early). Writes `BYTES` per pixel; returns how many pixels are done: all of a row at
-/// least a vector wide but its last pixel if that is odd, else none.
+/// least a vector wide but its last pixel if that is odd, else none (and none on SSE2).
 #[inline(always)]
 pub(crate) fn ycc_upsampled<
     S: Simd<L>,
@@ -104,6 +104,12 @@ pub(crate) fn ycc_upsampled<
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // SSE2 has neither instruction of `blend`: their emulation makes this as slow as upsampling
+    // then converting, or slower.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    if !S::BYTE_SHUFFLE {
+        return 0;
+    }
     let step = 16 * L;
     let mut x = 0;
     while x + step <= y.len() {

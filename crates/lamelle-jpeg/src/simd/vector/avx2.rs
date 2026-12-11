@@ -32,6 +32,7 @@ fn join(low: __m128i, high: __m128i) -> __m256i {
 
 impl Simd<2> for Avx2 {
     type V = __m256i;
+    const BYTE_SHUFFLE: bool = true;
 
     #[inline(always)]
     fn zero(self) -> __m256i {

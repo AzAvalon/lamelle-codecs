@@ -3,6 +3,11 @@
 pub(crate) trait Simd<const L: usize>: Copy {
     type V: Copy;
 
+    /// Whether [`Self::shuffle8`] and [`Self::maddubs`] are instructions (AVX2), not their
+    /// emulation (SSE2).
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    const BYTE_SHUFFLE: bool = false;
+
     fn zero(self) -> Self::V;
     fn splat_i16(self, value: i16) -> Self::V;
     fn splat_i32(self, value: i32) -> Self::V;
