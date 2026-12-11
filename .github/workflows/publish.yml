@@ -1,6 +1,6 @@
 name: Publish
 
-# crates.io (every crate of the workspace, today `lamelle-jpeg`) when release.yml publishes a
+# crates.io (every crate of the workspace but those of `publish = false`) when release.yml publishes a
 # GitHub release, through AzAvalon/workflows' reusable workflow. On develop, on pull requests
 # that touch packaging and by hand, the crates are packaged and checked, nothing is uploaded.
 #
@@ -41,7 +41,8 @@ jobs:
       contents: read
       id-token: write  # crates.io trusted publishing, when no token is set
     with:
-      package: lamelle-jpeg
+      # every crate, in the order of their dependencies (`cargo publish --workspace`)
+      extra-args: --workspace
       dry-run: ${{ github.event_name != 'release' }}
       environment: ${{ github.event_name == 'release' && 'crates-io' || '' }}
       github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
