@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from changed_crates import (
+    audit_touched,
     bench_touched,
     changed_paths,
     fuzz_targets,
@@ -34,7 +35,8 @@ class Touched(unittest.TestCase):
 
     def test_documentation_and_bench_test_nothing(self) -> None:
         paths = ["README.md", "BENCH.md", "bench/src/main.rs", "licenses/x.txt",
-                 ".github/workflows/bench.yml", ".github/ISSUE_TEMPLATE/bug_report.yml"]
+                 ".github/workflows/bench.yml", ".github/workflows/nightly.yml",
+                 ".github/ISSUE_TEMPLATE/bug_report.yml"]
         self.assertEqual(touched(paths, EVERY), [])
 
     def test_a_crate_s_readme_tests_it(self) -> None:
@@ -109,6 +111,15 @@ class Bench(unittest.TestCase):
         self.assertTrue(bench_touched(["bench/src/main.rs"], []))
         self.assertTrue(bench_touched(["crates/a/src/lib.rs"], ["a"]))
         self.assertFalse(bench_touched(["README.md"], []))
+
+
+class Audit(unittest.TestCase):
+    def test_manifests_locks_and_deny_toml(self) -> None:
+        for path in ["Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/fuzz/Cargo.lock",
+                     "bench/Cargo.toml", "deny.toml"]:
+            with self.subTest(path=path):
+                self.assertTrue(audit_touched(["README.md", path]))
+        self.assertFalse(audit_touched(["crates/a/src/lib.rs", "Makefile"]))
 
 
 class Fuzz(unittest.TestCase):
