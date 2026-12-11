@@ -179,6 +179,13 @@ impl Decoder {
             {
                 return Err(Error::SrcSizeWrong);
             }
+            // a raw or RLE block over the maximum, which `decode_into` refuses where it has room
+            if is_prefix
+                && block.block_type() != BlockType::Compressed
+                && block.size() > header.block_len_max()
+            {
+                return Err(Error::CorruptionDetected);
+            }
             let written = out.written() - history_start;
             // the block and the bytes before it, which the bit readers may load. Not the whole
             // frame: they count bits from the start of this slice, and 8 times the length of a

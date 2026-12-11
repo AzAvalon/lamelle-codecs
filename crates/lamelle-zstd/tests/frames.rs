@@ -411,3 +411,18 @@ fn a_prefix_takes_the_matches_that_the_whole_frame_takes() {
         assert_eq!(out, content[..len], "{len}");
     }
 }
+
+#[test]
+fn raw_and_rle_blocks_over_the_maximum_are_refused() {
+    // a window of 1 KiB and no content size, then a last block of 4 KiB: raw, or RLE
+    let raw = [&hex("28b52ffd 0000 018000")[..], &[7; 4096]].concat();
+    let rle = hex("28b52ffd 0000 038000 09");
+    for frame in [raw, rle] {
+        assert_eq!(at_once(&frame, 8192), Err(Error::CorruptionDetected));
+        #[cfg(not(target_family = "wasm"))]
+        assert!(zstd::bulk::decompress(&frame, 8192).is_err());
+        let mut out = vec![0; 2048];
+        let result = Decoder::new().decode_prefix_into(&frame, &mut out);
+        assert_eq!(result, Err(Error::CorruptionDetected));
+    }
+}
