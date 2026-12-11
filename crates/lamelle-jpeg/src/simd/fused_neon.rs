@@ -188,6 +188,8 @@ pub(crate) fn ycc_upsampled<const BYTES: usize, const TWO_ROWS: bool>(
     cr: [&[u8]; 2],
     out: &mut [u8],
 ) -> usize {
+    // The 16-pixel tail stores with `vst3q`/`vst4q` itself.
+    const { assert!(BYTES == 3 || BYTES == 4) };
     let mut x = 0;
     // 32 pixels at a time
     while let (Some(luma), Some(luma_high), Some(blue), Some(red), Some(to)) = (
