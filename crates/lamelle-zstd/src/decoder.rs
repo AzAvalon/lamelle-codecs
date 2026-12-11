@@ -88,6 +88,16 @@ impl Decoder {
     pub fn decode_to_vec(&mut self, src: &[u8], capacity: usize) -> Result<Vec<u8>> {
         const FIRST_GUESS_MIN: usize = 64 << 10;
         let most = capacity.min(self.options.limits.max_output);
+        // refused before anything is allocated, as `decode_into` refuses it
+        if let Ok(Header::Frame(header)) = Header::read(src)
+            && can_hold_headers(src)
+            && header.check_dictionary().is_ok()
+            && header
+                .content_size
+                .is_some_and(|it| usize::try_from(it).map_or(true, |it| it > most))
+        {
+            return Err(Error::DstSizeTooSmall);
+        }
         // the size of the first frame only: 0 for a skippable frame, and other frames may follow
         let declared = crate::frame_content_size(src).ok().flatten();
         let declared = declared.and_then(|it| usize::try_from(it).ok());

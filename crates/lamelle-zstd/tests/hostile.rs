@@ -87,6 +87,23 @@ fn declared_sizes_take_no_memory() {
 }
 
 #[test]
+fn a_declared_size_over_the_capacity_allocates_nothing() {
+    // 16 bytes that declare 1 TiB: refused before the capacity of 1 GiB is allocated.
+    let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0xE0];
+    frame.extend((1u64 << 40).to_le_bytes());
+    frame.extend([0x01, 0x00, 0x00]);
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frame, 1 << 30));
+    assert_eq!(result, Err(Error::DstSizeTooSmall));
+    assert!(largest < 1 << 20, "{largest}");
+    // the same through the limit
+    let limits = Limits::default().with_max_output(1 << 30);
+    let mut decoder = Decoder::with_options(DecodeOptions::new().with_limits(limits));
+    let (largest, result) = largest_allocation(|| decoder.decode_to_vec(&frame, usize::MAX));
+    assert_eq!(result, Err(Error::DstSizeTooSmall));
+    assert!(largest < 1 << 20, "{largest}");
+}
+
+#[test]
 fn content_over_the_buffer_and_the_limit_is_refused() {
     // 128 KiB times 1000 of one byte.
     let frame = rle_frame(17, 1000, 128 << 10);
