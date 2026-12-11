@@ -1,0 +1,253 @@
+arch	corpus	files	decoder	scale	median_ms	min_ms	peak_mib	parity
+x86-64	zeiss-2056	54	lamelle-jxr	1	53.2053	52.8963	62.6	same
+x86-64	zeiss-2056	54	lamelle-jxr@scalar	1	111.1909	110.7043	62.6	same
+x86-64	zeiss-2056	54	jxr	1	64.2671	63.9187	77.6	same
+x86-64	zeiss-2056	54	petunia-jpeg-xr	1	68.2512	67.6496	148.6	same
+x86-64	zeiss-2056	54	openreadout-jpegxr	1	144.1053	141.3952	74.6	same
+x86-64	zeiss-2056	54	jxrlib	1	103.1158	102.6645	0.0	same
+x86-64	zeiss-2056	54	lamelle-jxr	1/4	20.3637	20.1395	63.9	same
+x86-64	zeiss-2056	54	lamelle-jxr@scalar	1/4	20.4399	20.2706	64.0	same
+x86-64	zeiss-2056	54	jxr	1/4	64.0650	62.7681	125.6	same
+x86-64	zeiss-2056	54	jxrlib	1/4	18.2995	18.1547	0.0	54 differ from jxr
+x86-64	zeiss-2056	54	lamelle-jxr	1/16	3.3179	3.2964	48.2	same
+x86-64	zeiss-2056	54	lamelle-jxr@scalar	1/16	3.3149	3.2941	48.2	same
+x86-64	zeiss-2056	54	jxr	1/16	41.9905	41.5750	112.6	same
+x86-64	zeiss-2056	54	jxrlib	1/16	4.3872	4.3075	0.0	54 differ from jxr
+x86-64	zeiss-1024	58	lamelle-jxr	1	11.9151	11.8252	18.7	same
+x86-64	zeiss-1024	58	lamelle-jxr@scalar	1	23.8606	23.7296	18.8	same
+x86-64	zeiss-1024	58	jxr	1	14.2595	14.1566	22.8	same
+x86-64	zeiss-1024	58	petunia-jpeg-xr	1	13.2883	12.7246	32.9	same
+x86-64	zeiss-1024	58	openreadout-jpegxr	1	29.9878	29.7888	20.2	same
+x86-64	zeiss-1024	58	jxrlib	1	21.7497	21.6001	0.0	same
+x86-64	zeiss-1024	58	lamelle-jxr	1/4	3.7473	3.7247	18.0	same
+x86-64	zeiss-1024	58	lamelle-jxr@scalar	1/4	3.7738	3.7426	17.9	same
+x86-64	zeiss-1024	58	jxr	1/4	5.8254	5.6563	31.1	same
+x86-64	zeiss-1024	58	jxrlib	1/4	3.6247	3.6049	0.0	58 differ from jxr
+x86-64	zeiss-1024	58	lamelle-jxr	1/16	0.6212	0.6152	14.6	same
+x86-64	zeiss-1024	58	lamelle-jxr@scalar	1/16	0.6183	0.6150	14.6	same
+x86-64	zeiss-1024	58	jxr	1/16	2.0680	2.0159	28.3	same
+x86-64	zeiss-1024	58	jxrlib	1/16	0.8265	0.8072	0.0	58 differ from jxr
+x86-64	zeiss-small	38	lamelle-jxr	1	4.2417	4.1559	8.1	same
+x86-64	zeiss-small	38	lamelle-jxr@scalar	1	10.2262	10.1266	8.1	same
+x86-64	zeiss-small	38	jxr	1	5.8011	5.7173	12.6	same
+x86-64	zeiss-small	38	petunia-jpeg-xr	1	4.2997	4.1816	33.2	same
+x86-64	zeiss-small	38	openreadout-jpegxr	1	12.9250	12.7778	11.4	same
+x86-64	zeiss-small	38	jxrlib	1	8.5780	8.5495	0.0	same
+x86-64	zeiss-small	38	lamelle-jxr	1/4	1.6964	1.6764	7.5	same
+x86-64	zeiss-small	38	lamelle-jxr@scalar	1/4	2.1159	2.1055	7.5	same
+x86-64	zeiss-small	38	jxr	1/4	2.7692	2.6857	22.7	same
+x86-64	zeiss-small	38	jxrlib	1/4	1.0934	1.0827	0.0	38 differ from jxr
+x86-64	zeiss-small	38	lamelle-jxr	1/16	0.5215	0.5164	4.9	same
+x86-64	zeiss-small	38	lamelle-jxr@scalar	1/16	0.9229	0.9190	4.8	same
+x86-64	zeiss-small	38	jxr	1/16	3.6384	3.5298	17.1	same
+x86-64	zeiss-small	38	jxrlib	1/16	0.4028	0.3968	0.0	38 differ from jxr
+x86-64	zeiss-bgr48	1	lamelle-jxr	1	26.9126	26.6445	14.9	same
+x86-64	zeiss-bgr48	1	lamelle-jxr@scalar	1	30.8582	30.6587	14.9	same
+x86-64	zeiss-bgr48	1	jxr	1	27.6218	27.2977	15.4	same
+x86-64	zeiss-bgr48	1	petunia-jpeg-xr	1	34.1318	32.9861	27.5	same
+x86-64	zeiss-bgr48	1	openreadout-jpegxr	1	42.7038	42.3687	13.3	same
+x86-64	zeiss-bgr48	1	jxrlib	1	38.3602	38.1657	0.0	same
+x86-64	zeiss-bgr48	1	lamelle-jxr	1/4	2.9595	2.9315	7.6	same
+x86-64	zeiss-bgr48	1	lamelle-jxr@scalar	1/4	2.9544	2.9350	7.6	same
+x86-64	zeiss-bgr48	1	jxr	1/4	9.2408	8.6472	17.1	same
+x86-64	zeiss-bgr48	1	jxrlib	1/4	3.6512	3.5826	0.0	1 differ from jxr
+x86-64	zeiss-bgr48	1	lamelle-jxr	1/16	0.4386	0.4301	4.7	same
+x86-64	zeiss-bgr48	1	lamelle-jxr@scalar	1/16	0.4409	0.4298	4.6	same
+x86-64	zeiss-bgr48	1	jxr	1/16	1.3076	1.1963	18.4	same
+x86-64	zeiss-bgr48	1	jxrlib	1/16	0.6705	0.6473	0.0	1 differ from jxr
+x86-64	syn-gray8	13	lamelle-jxr	1	17.0849	16.9142	15.0	same
+x86-64	syn-gray8	13	lamelle-jxr@scalar	1	23.1819	23.0317	15.1	same
+x86-64	syn-gray8	13	jxr	1	18.0718	17.9123	20.6	same
+x86-64	syn-gray8	13	petunia-jpeg-xr	1	18.1198	17.8389	36.3	0 differ (max byte diff 0), 3 refused
+x86-64	syn-gray8	13	openreadout-jpegxr	1	34.2141	34.0719	19.2	same
+x86-64	syn-gray8	13	jxrlib	1	27.9609	27.8734	0.0	same
+x86-64	syn-gray8	11	lamelle-jxr	1/4	2.4861	2.4527	13.9	same
+x86-64	syn-gray8	11	lamelle-jxr@scalar	1/4	2.5947	2.5703	13.8	same
+x86-64	syn-gray8	11	jxr	1/4	3.4287	3.3098	36.0	same
+x86-64	syn-gray8	11	jxrlib	1/4	2.6431	2.6385	0.0	11 differ from jxr
+x86-64	syn-gray8	11	lamelle-jxr	1/16	0.4953	0.4823	10.3	same
+x86-64	syn-gray8	11	lamelle-jxr@scalar	1/16	0.5921	0.5845	10.2	same
+x86-64	syn-gray8	11	jxr	1/16	1.1825	1.1283	31.4	same
+x86-64	syn-gray8	11	jxrlib	1/16	0.5323	0.5239	0.0	11 differ from jxr
+x86-64	syn-gray16	13	lamelle-jxr	1	20.7172	20.4310	47.2	same
+x86-64	syn-gray16	13	lamelle-jxr@scalar	1	26.8027	26.6359	47.0	same
+x86-64	syn-gray16	13	jxr	1	21.3279	21.0316	49.6	same
+x86-64	syn-gray16	13	petunia-jpeg-xr	1	24.6729	24.2227	74.0	0 differ (max byte diff 0), 3 refused
+x86-64	syn-gray16	13	openreadout-jpegxr	1	38.2364	37.9845	48.3	same
+x86-64	syn-gray16	13	jxrlib	1	32.1910	32.0313	0.0	same
+x86-64	syn-gray16	11	lamelle-jxr	1/4	2.5915	2.5714	29.9	same
+x86-64	syn-gray16	11	lamelle-jxr@scalar	1/4	2.6957	2.6696	29.8	same
+x86-64	syn-gray16	11	jxr	1/4	3.4563	3.2960	51.1	same
+x86-64	syn-gray16	11	jxrlib	1/4	2.7728	2.6935	0.0	11 differ from jxr
+x86-64	syn-gray16	11	lamelle-jxr	1/16	0.4957	0.4917	25.5	same
+x86-64	syn-gray16	11	lamelle-jxr@scalar	1/16	0.5987	0.5928	25.4	same
+x86-64	syn-gray16	11	jxr	1/16	1.2459	1.1675	50.2	same
+x86-64	syn-gray16	11	jxrlib	1/16	0.5295	0.5253	0.0	11 differ from jxr
+x86-64	syn-rgb24	13	lamelle-jxr	1	35.2034	35.0127	29.2	same
+x86-64	syn-rgb24	13	lamelle-jxr@scalar	1	54.1024	53.6504	29.3	same
+x86-64	syn-rgb24	13	jxr	1	39.1888	38.9141	44.7	same
+x86-64	syn-rgb24	13	petunia-jpeg-xr	1	40.1169	39.3093	92.8	0 differ (max byte diff 0), 3 refused
+x86-64	syn-rgb24	13	openreadout-jpegxr	1	70.3185	69.8379	42.4	same
+x86-64	syn-rgb24	13	jxrlib	1	56.4322	56.1699	0.0	same
+x86-64	syn-rgb24	11	lamelle-jxr	1/4	6.9181	6.8492	28.0	same
+x86-64	syn-rgb24	11	lamelle-jxr@scalar	1/4	7.3281	7.2489	28.1	same
+x86-64	syn-rgb24	11	jxr	1/4	15.3894	14.9454	93.6	same
+x86-64	syn-rgb24	11	jxrlib	1/4	6.7656	6.6406	0.0	11 differ from jxr
+x86-64	syn-rgb24	11	lamelle-jxr	1/16	1.2514	1.2378	17.1	same
+x86-64	syn-rgb24	11	lamelle-jxr@scalar	1/16	1.6170	1.5887	17.2	same
+x86-64	syn-rgb24	11	jxr	1/16	5.3278	5.2093	89.1	same
+x86-64	syn-rgb24	11	jxrlib	1/16	1.2148	1.1894	0.0	11 differ from jxr
+x86-64	syn-rgb48	13	lamelle-jxr	1	59.8791	59.6148	123.7	same
+x86-64	syn-rgb48	13	lamelle-jxr@scalar	1	78.2508	77.9839	123.7	same
+x86-64	syn-rgb48	13	jxr	1	62.1286	61.4732	129.7	same
+x86-64	syn-rgb48	13	petunia-jpeg-xr	1	73.1626	71.8287	203.6	0 differ (max byte diff 0), 3 refused
+x86-64	syn-rgb48	13	openreadout-jpegxr	1	101.8822	101.3810	127.8	same
+x86-64	syn-rgb48	13	jxrlib	1	88.7848	88.6138	0.0	same
+x86-64	syn-rgb48	11	lamelle-jxr	1/4	7.5618	7.4776	74.1	same
+x86-64	syn-rgb48	11	lamelle-jxr@scalar	1/4	7.9491	7.8534	74.1	same
+x86-64	syn-rgb48	11	jxr	1/4	15.8091	15.5808	139.1	same
+x86-64	syn-rgb48	11	jxrlib	1/4	7.3861	7.2561	0.0	11 differ from jxr
+x86-64	syn-rgb48	11	lamelle-jxr	1/16	1.2941	1.2622	61.1	same
+x86-64	syn-rgb48	11	lamelle-jxr@scalar	1/16	1.6505	1.6227	61.0	same
+x86-64	syn-rgb48	11	jxr	1/16	5.3682	5.1740	132.9	same
+x86-64	syn-rgb48	11	jxrlib	1/16	1.2394	1.2083	0.0	11 differ from jxr
+x86-64	syn-chroma	4	lamelle-jxr	1	19.9399	19.7814	20.4	same
+x86-64	syn-chroma	4	lamelle-jxr@scalar	1	27.9849	27.7384	20.3	same
+x86-64	syn-chroma	4	jxr	1	22.7064	22.4572	22.7	same
+x86-64	syn-chroma	4	petunia-jpeg-xr	1	NaN	inf	18.0	0 differ (max byte diff 0), 4 refused
+x86-64	syn-chroma	4	openreadout-jpegxr	1	41.3092	39.6209	14.8	same
+x86-64	syn-chroma	4	jxrlib	1	31.6940	31.5732	0.0	same
+x86-64	syn-chroma	4	lamelle-jxr	1/4	3.9338	3.8673	10.4	same
+x86-64	syn-chroma	4	lamelle-jxr@scalar	1/4	4.2897	4.2431	10.4	same
+x86-64	syn-chroma	4	jxr	1/4	12.2412	11.8144	22.4	same
+x86-64	syn-chroma	4	jxrlib	1/4	3.7950	3.7664	0.0	4 differ from jxr
+x86-64	syn-chroma	4	lamelle-jxr	1/16	1.2233	1.1940	8.6	same
+x86-64	syn-chroma	4	lamelle-jxr@scalar	1/16	1.5883	1.5552	8.6	same
+x86-64	syn-chroma	4	jxr	1/16	8.7274	7.1460	21.3	same
+x86-64	syn-chroma	4	jxrlib	1/16	0.6604	0.6482	0.0	4 differ from jxr
+arm64	zeiss-2056	54	lamelle-jxr	1	79.1778	79.0870	62.0	same
+arm64	zeiss-2056	54	lamelle-jxr@scalar	1	104.0948	103.9270	62.0	same
+arm64	zeiss-2056	54	jxr	1	81.2882	81.0565	76.9	same
+arm64	zeiss-2056	54	petunia-jpeg-xr	1	90.3829	90.3021	148.0	same
+arm64	zeiss-2056	54	openreadout-jpegxr	1	156.1995	155.7106	74.1	same
+arm64	zeiss-2056	54	jxrlib	1	108.5468	107.9661	0.0	same
+arm64	zeiss-2056	54	lamelle-jxr	1/4	23.7290	23.6881	63.3	same
+arm64	zeiss-2056	54	lamelle-jxr@scalar	1/4	23.6769	23.6360	63.3	same
+arm64	zeiss-2056	54	jxr	1/4	52.2861	51.9582	124.9	same
+arm64	zeiss-2056	54	jxrlib	1/4	20.4662	20.2523	0.0	54 differ from jxr
+arm64	zeiss-2056	54	lamelle-jxr	1/16	3.4895	3.4836	47.6	same
+arm64	zeiss-2056	54	lamelle-jxr@scalar	1/16	3.4953	3.4798	47.6	same
+arm64	zeiss-2056	54	jxr	1/16	31.6896	31.2019	112.0	same
+arm64	zeiss-2056	54	jxrlib	1/16	3.8778	3.8490	0.0	54 differ from jxr
+arm64	zeiss-1024	58	lamelle-jxr	1	17.5504	17.5278	18.2	same
+arm64	zeiss-1024	58	lamelle-jxr@scalar	1	22.7427	22.7172	18.2	same
+arm64	zeiss-1024	58	jxr	1	17.9661	17.9200	22.0	same
+arm64	zeiss-1024	58	petunia-jpeg-xr	1	17.9566	17.8413	32.3	same
+arm64	zeiss-1024	58	openreadout-jpegxr	1	33.2725	33.0092	19.6	same
+arm64	zeiss-1024	58	jxrlib	1	23.3814	23.2873	0.0	same
+arm64	zeiss-1024	58	lamelle-jxr	1/4	4.3657	4.3537	17.3	same
+arm64	zeiss-1024	58	lamelle-jxr@scalar	1/4	4.3572	4.3500	17.3	same
+arm64	zeiss-1024	58	jxr	1/4	6.2340	6.2191	30.4	same
+arm64	zeiss-1024	58	jxrlib	1/4	3.8205	3.8083	0.0	58 differ from jxr
+arm64	zeiss-1024	58	lamelle-jxr	1/16	0.6665	0.6652	14.0	same
+arm64	zeiss-1024	58	lamelle-jxr@scalar	1/16	0.6673	0.6644	14.0	same
+arm64	zeiss-1024	58	jxr	1/16	2.1591	2.1522	27.6	same
+arm64	zeiss-1024	58	jxrlib	1/16	0.7746	0.7702	0.0	58 differ from jxr
+arm64	zeiss-small	38	lamelle-jxr	1	6.7127	6.6940	7.5	same
+arm64	zeiss-small	38	lamelle-jxr@scalar	1	9.3189	9.3040	7.5	same
+arm64	zeiss-small	38	jxr	1	7.3622	7.3445	11.9	same
+arm64	zeiss-small	38	petunia-jpeg-xr	1	5.8776	5.8461	32.7	same
+arm64	zeiss-small	38	openreadout-jpegxr	1	14.1222	14.0830	10.9	same
+arm64	zeiss-small	38	jxrlib	1	9.1809	9.1236	0.0	same
+arm64	zeiss-small	38	lamelle-jxr	1/4	2.0393	2.0356	6.8	same
+arm64	zeiss-small	38	lamelle-jxr@scalar	1/4	2.2295	2.2268	6.9	same
+arm64	zeiss-small	38	jxr	1/4	2.9821	2.9725	22.2	same
+arm64	zeiss-small	38	jxrlib	1/4	1.1715	1.1663	0.0	38 differ from jxr
+arm64	zeiss-small	38	lamelle-jxr	1/16	0.6600	0.6581	4.2	same
+arm64	zeiss-small	38	lamelle-jxr@scalar	1/16	0.8558	0.8515	4.2	same
+arm64	zeiss-small	38	jxr	1/16	2.7946	2.7316	16.4	same
+arm64	zeiss-small	38	jxrlib	1/16	0.3774	0.3755	0.0	38 differ from jxr
+arm64	zeiss-bgr48	1	lamelle-jxr	1	44.9935	44.9272	14.3	same
+arm64	zeiss-bgr48	1	lamelle-jxr@scalar	1	46.8074	46.7581	14.3	same
+arm64	zeiss-bgr48	1	jxr	1	46.2890	46.1731	14.7	same
+arm64	zeiss-bgr48	1	petunia-jpeg-xr	1	38.1210	37.9679	26.9	same
+arm64	zeiss-bgr48	1	openreadout-jpegxr	1	48.2509	48.1788	12.8	same
+arm64	zeiss-bgr48	1	jxrlib	1	43.5990	43.5261	0.0	same
+arm64	zeiss-bgr48	1	lamelle-jxr	1/4	3.3109	3.2889	6.9	same
+arm64	zeiss-bgr48	1	lamelle-jxr@scalar	1/4	3.3103	3.2881	6.9	same
+arm64	zeiss-bgr48	1	jxr	1/4	7.2446	7.1626	16.4	same
+arm64	zeiss-bgr48	1	jxrlib	1/4	3.8909	3.8658	0.0	1 differ from jxr
+arm64	zeiss-bgr48	1	lamelle-jxr	1/16	0.4832	0.4786	4.1	same
+arm64	zeiss-bgr48	1	lamelle-jxr@scalar	1/16	0.4819	0.4774	4.1	same
+arm64	zeiss-bgr48	1	jxr	1/16	1.2928	1.2703	17.7	same
+arm64	zeiss-bgr48	1	jxrlib	1/16	0.6115	0.6026	0.0	1 differ from jxr
+arm64	syn-gray8	13	lamelle-jxr	1	26.2033	26.1666	14.4	same
+arm64	syn-gray8	13	lamelle-jxr@scalar	1	29.0551	29.0065	14.4	same
+arm64	syn-gray8	13	jxr	1	26.9044	26.8408	19.9	same
+arm64	syn-gray8	13	petunia-jpeg-xr	1	23.0906	23.0012	35.7	0 differ (max byte diff 0), 3 refused
+arm64	syn-gray8	13	openreadout-jpegxr	1	39.8485	39.7318	18.6	same
+arm64	syn-gray8	13	jxrlib	1	32.6099	32.5884	0.0	same
+arm64	syn-gray8	11	lamelle-jxr	1/4	2.8679	2.8522	13.2	same
+arm64	syn-gray8	11	lamelle-jxr@scalar	1/4	2.9130	2.9024	13.2	same
+arm64	syn-gray8	11	jxr	1/4	3.4581	3.4207	35.3	same
+arm64	syn-gray8	11	jxrlib	1/4	2.8697	2.8619	0.0	11 differ from jxr
+arm64	syn-gray8	11	lamelle-jxr	1/16	0.5606	0.5574	9.6	same
+arm64	syn-gray8	11	lamelle-jxr@scalar	1/16	0.6116	0.6052	9.6	same
+arm64	syn-gray8	11	jxr	1/16	1.1348	1.1198	30.8	same
+arm64	syn-gray8	11	jxrlib	1/16	0.5823	0.5808	0.0	11 differ from jxr
+arm64	syn-gray16	13	lamelle-jxr	1	34.0557	34.0303	46.5	same
+arm64	syn-gray16	13	lamelle-jxr@scalar	1	36.8700	36.8444	46.5	same
+arm64	syn-gray16	13	jxr	1	34.8498	34.8202	48.9	same
+arm64	syn-gray16	13	petunia-jpeg-xr	1	28.3880	28.2852	73.4	0 differ (max byte diff 0), 3 refused
+arm64	syn-gray16	13	openreadout-jpegxr	1	40.6657	40.5709	47.7	same
+arm64	syn-gray16	13	jxrlib	1	37.5049	37.4559	0.0	same
+arm64	syn-gray16	11	lamelle-jxr	1/4	3.0718	3.0568	29.3	same
+arm64	syn-gray16	11	lamelle-jxr@scalar	1/4	3.1137	3.1054	29.3	same
+arm64	syn-gray16	11	jxr	1/4	3.6812	3.6398	50.5	same
+arm64	syn-gray16	11	jxrlib	1/4	2.9498	2.9474	0.0	11 differ from jxr
+arm64	syn-gray16	11	lamelle-jxr	1/16	0.5782	0.5756	24.8	same
+arm64	syn-gray16	11	lamelle-jxr@scalar	1/16	0.6262	0.6229	24.8	same
+arm64	syn-gray16	11	jxr	1/16	1.2217	1.2031	49.7	same
+arm64	syn-gray16	11	jxrlib	1/16	0.5860	0.5852	0.0	11 differ from jxr
+arm64	syn-rgb24	13	lamelle-jxr	1	52.0591	51.9624	28.6	same
+arm64	syn-rgb24	13	lamelle-jxr@scalar	1	60.3299	60.2275	28.6	same
+arm64	syn-rgb24	13	jxr	1	53.4580	53.2991	44.7	same
+arm64	syn-rgb24	13	petunia-jpeg-xr	1	51.2150	51.0547	92.1	0 differ (max byte diff 0), 3 refused
+arm64	syn-rgb24	13	openreadout-jpegxr	1	79.5157	79.2389	41.8	same
+arm64	syn-rgb24	13	jxrlib	1	62.6068	62.4093	0.0	same
+arm64	syn-rgb24	11	lamelle-jxr	1/4	8.0897	8.0694	27.4	same
+arm64	syn-rgb24	11	lamelle-jxr@scalar	1/4	8.2562	8.2428	27.4	same
+arm64	syn-rgb24	11	jxr	1/4	13.0681	13.0329	92.9	same
+arm64	syn-rgb24	11	jxrlib	1/4	7.4072	7.3695	0.0	11 differ from jxr
+arm64	syn-rgb24	11	lamelle-jxr	1/16	1.4086	1.4000	16.6	same
+arm64	syn-rgb24	11	lamelle-jxr@scalar	1/16	1.5838	1.5784	16.6	same
+arm64	syn-rgb24	11	jxr	1/16	6.6488	6.6261	88.4	same
+arm64	syn-rgb24	11	jxrlib	1/16	1.1224	1.1068	0.0	11 differ from jxr
+arm64	syn-rgb48	13	lamelle-jxr	1	98.9107	98.7933	123.0	same
+arm64	syn-rgb48	13	lamelle-jxr@scalar	1	107.3043	107.2292	123.0	same
+arm64	syn-rgb48	13	jxr	1	100.8735	100.6594	128.9	same
+arm64	syn-rgb48	13	petunia-jpeg-xr	1	84.0353	83.8702	203.0	0 differ (max byte diff 0), 3 refused
+arm64	syn-rgb48	13	openreadout-jpegxr	1	108.5299	107.9932	127.2	same
+arm64	syn-rgb48	13	jxrlib	1	102.2841	102.2228	0.0	same
+arm64	syn-rgb48	11	lamelle-jxr	1/4	8.8293	8.8153	73.5	same
+arm64	syn-rgb48	11	lamelle-jxr@scalar	1/4	9.0047	8.9848	73.5	same
+arm64	syn-rgb48	11	jxr	1/4	11.3952	11.3508	138.4	same
+arm64	syn-rgb48	11	jxrlib	1/4	7.8784	7.8454	0.0	11 differ from jxr
+arm64	syn-rgb48	11	lamelle-jxr	1/16	1.4474	1.4410	60.5	same
+arm64	syn-rgb48	11	lamelle-jxr@scalar	1/16	1.6212	1.6153	60.5	same
+arm64	syn-rgb48	11	jxr	1/16	4.2915	4.2449	132.2	same
+arm64	syn-rgb48	11	jxrlib	1/16	1.1334	1.1258	0.0	11 differ from jxr
+arm64	syn-chroma	4	lamelle-jxr	1	31.0191	30.9715	19.7	same
+arm64	syn-chroma	4	lamelle-jxr@scalar	1	34.5314	34.4701	19.7	same
+arm64	syn-chroma	4	jxr	1	32.4275	32.3391	22.1	same
+arm64	syn-chroma	4	petunia-jpeg-xr	1	NaN	inf	17.4	0 differ (max byte diff 0), 4 refused
+arm64	syn-chroma	4	openreadout-jpegxr	1	46.0143	45.9486	14.2	same
+arm64	syn-chroma	4	jxrlib	1	35.5680	35.5337	0.0	same
+arm64	syn-chroma	4	lamelle-jxr	1/4	4.6652	4.6492	9.7	same
+arm64	syn-chroma	4	lamelle-jxr@scalar	1/4	4.8428	4.8129	9.7	same
+arm64	syn-chroma	4	jxr	1/4	9.9376	9.8333	21.8	same
+arm64	syn-chroma	4	jxrlib	1/4	4.3192	4.3124	0.0	4 differ from jxr
+arm64	syn-chroma	4	lamelle-jxr	1/16	1.3560	1.3487	7.9	same
+arm64	syn-chroma	4	lamelle-jxr@scalar	1/16	1.5293	1.5209	7.9	same
+arm64	syn-chroma	4	jxr	1/16	6.2391	6.0449	20.5	same
+arm64	syn-chroma	4	jxrlib	1/16	0.6756	0.6729	0.0	4 differ from jxr
