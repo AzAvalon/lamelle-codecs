@@ -146,7 +146,8 @@ fn check_upsampling<S: Simd<L>, const L: usize>(s: S) {
 #[inline(always)]
 fn check_fused<S: Simd<L>, const L: usize>(s: S) {
     let mut random = Random(0xFACE);
-    for width in [32, 64, 96, 128] {
+    // whole vectors, then rows that end with a vector over the one before, odd ones a pixel short
+    for width in [32, 64, 96, 128, 17, 20, 40, 47, 100, 129, 240, 241] {
         let mut row = |len: usize| (0..len).map(|_| random.next() as u8).collect::<Vec<u8>>();
         let y = row(width);
         // chroma rows start one sample early, with room after
@@ -187,7 +188,8 @@ fn check_fused<S: Simd<L>, const L: usize>(s: S) {
                     &mut rgb,
                 )
             };
-            assert_eq!(done, width / (16 * L) * 16 * L, "width {width}");
+            let whole = if width < 16 * L { 0 } else { width & !1 };
+            assert_eq!(done, whole, "width {width}");
             assert_eq!(
                 rgb[..3 * done],
                 expected[..done].as_flattened()[..],

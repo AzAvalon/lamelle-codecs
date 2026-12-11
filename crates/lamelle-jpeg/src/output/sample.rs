@@ -163,7 +163,10 @@ impl Sample for u8 {
             (PixelFormat::Rgba, false, false) => simd::ycc_h2v1_rgba_row,
             _ => return false,
         };
-        kernel(luma, cb, cr, out) == luma.len()
+        match kernel(luma, cb, cr, out) {
+            0 => false,
+            done => rows::ycc_upsampled_rest(luma, [cb, cr], two_rows, done, out, format),
+        }
     }
 
     #[inline(always)]
