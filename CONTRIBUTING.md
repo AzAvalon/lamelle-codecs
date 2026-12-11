@@ -35,8 +35,9 @@ make test CRATES=lamelle-jpeg
 ## Rules the code follows
 
 - **Untrusted input.** Sizes, offsets and counts read from a file are checked before any
-  arithmetic or allocation, no input may panic, and the decoder crates forbid `unsafe`. The
-  vector kernels live in a crate of their own, where each `unsafe` block says why it is sound.
+  arithmetic or allocation, and no input may panic. `unsafe` is only in the `simd` module of a
+  crate (the vector kernels, feature `simd`), where each block says why it is sound; without the
+  feature, the crate forbids it.
 - **Pixels.** A decoder gives the bytes of its reference library (libjpeg-turbo for JPEG). A
   change of pixels is a bug, unless it is opt-in.
 - **Dependencies.** Edition 2024, MSRV in `Cargo.toml`, stable Rust. Requirements at the major
