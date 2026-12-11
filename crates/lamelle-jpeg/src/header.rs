@@ -1,6 +1,7 @@
 //! What the frame header and the markers before the first scan say.
 
 use crate::syntax::frame::{ColorSpace, Frame, Process};
+use core::num::NonZeroU64;
 
 /// How the coefficients or samples are coded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -91,7 +92,8 @@ impl Header {
 
     /// The size of component `index`, as [`crate::Decoder::decode_planes_into`] writes it: the
     /// image size times its sampling factors over the largest ones, rounded up (libjpeg's
-    /// `downsampled_width` and `downsampled_height`).
+    /// `downsampled_width` and `downsampled_height`). None if `index` is not a component, or
+    /// the largest sampling factors are 0.
     pub fn plane_size(&self, index: usize) -> Option<(u32, u32)> {
         let (h, v) = *self
             .sampling
@@ -101,9 +103,12 @@ impl Header {
         let max_h = components.iter().map(|it| it.0).max()?;
         let max_v = components.iter().map(|it| it.1).max()?;
         let (width, height) = (self.width, self.height);
-        let size =
-            |n: u32, f: u8, max: u8| (u64::from(n) * u64::from(f)).div_ceil(u64::from(max)) as u32;
-        Some((size(width, h, max_h), size(height, v, max_v)))
+        // `f` is at most `max`: no larger than `n`.
+        let size = |n: u32, f: u8, max: u8| {
+            let max = NonZeroU64::new(max.into())?;
+            Some((u64::from(n) * u64::from(f)).div_ceil(max.get()) as u32)
+        };
+        Some((size(width, h, max_h)?, size(height, v, max_v)?))
     }
 
     /// The size of the image decoded at `eighths / 8` (1 to 8; others are clamped), rounded up
@@ -113,9 +118,8 @@ impl Header {
             Coding::Lossless => 8,
             _ => u32::from(eighths.clamp(1, 8)),
         };
-        (
-            (self.width * eighths).div_ceil(8),
-            (self.height * eighths).div_ceil(8),
-        )
+        // No larger than the size, so it fits.
+        let scale = |n: u32| (u64::from(n) * u64::from(eighths)).div_ceil(8) as u32;
+        (scale(self.width), scale(self.height))
     }
 }

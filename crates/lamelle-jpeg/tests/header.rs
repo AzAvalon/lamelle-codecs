@@ -41,6 +41,17 @@ fn the_header_says_what_decoding_needs() {
     );
 }
 
+/// The fields are public: sizes from values that no file has do not panic.
+#[test]
+fn sizes_from_changed_fields_do_not_panic() {
+    let mut header = Decoder::new().read_header(&read("odd-420.jpg")).unwrap();
+    header.sampling = [(0, 0); 4];
+    assert_eq!(header.plane_size(0), None);
+    header.width = u32::MAX;
+    assert_eq!(header.scaled_size(8).0, u32::MAX);
+    assert_eq!(header.scaled_size(1).0, u32::MAX / 8 + 1);
+}
+
 /// The planes of an RGB-coded 4:4:4 file, interleaved, are its RGB pixels: what lamelle's
 /// libjpeg-turbo back-end did by hand for Aperio's RGB tiles.
 #[test]
