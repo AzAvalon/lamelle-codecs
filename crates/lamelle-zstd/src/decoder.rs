@@ -71,7 +71,7 @@ impl Decoder {
     /// frame that does not end in `dst` is not verified. For streams cut at a known size, such as
     /// TIFF tiles.
     ///
-    /// The block where `dst` fills up is decoded behind a copy of the window that it refers to
+    /// The block where `dst` fills up is decoded behind a copy of what the frame wrote before it
     /// (at most `dst.len()` bytes): a frame whose window is over
     /// [`crate::Limits::max_window_log`] is refused before that.
     pub fn decode_prefix_into(&mut self, src: &[u8], dst: &mut [u8]) -> Result<usize> {
@@ -224,8 +224,8 @@ impl Decoder {
         Ok((src, End::Complete))
     }
 
-    /// Decodes a block that does not fit in the room of `out` behind a copy of the window, and
-    /// appends as much as fits. Returns how many bytes that is.
+    /// Decodes a block that does not fit in the room of `out` behind a copy of what the frame
+    /// wrote before it, and appends as much as fits. Returns how many bytes that is.
     fn decode_cut(
         &mut self,
         header: &FrameHeader,
@@ -243,7 +243,8 @@ impl Decoder {
             }
             BlockType::Compressed => {}
         }
-        let history = usize::try_from(header.window_size).map_or(written, |it| it.min(written));
+        // all that the frame wrote, as `decode_into` and libzstd accept offsets up to there
+        let history = written;
         let block_len_max = header.block_len_max();
         let scratch_len = history + block_len_max + OVERSHOOT;
         self.scratch.clear();
