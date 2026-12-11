@@ -66,8 +66,8 @@ impl Decoder {
         self.decode(src, dst, false)
     }
 
-    /// Decodes the start of the content of `src` into `dst`, until `dst` is full or `src` ends,
-    /// and returns how many bytes it wrote. What follows is not looked at, and the checksum of a
+    /// Decodes the start of the content of `src` into `dst`, until `dst` is full (or holds
+    /// [`crate::Limits::max_output`] bytes) or `src` ends, and returns how many bytes it wrote. What follows is not looked at, and the checksum of a
     /// frame that does not end in `dst` is not verified. For streams cut at a known size, such as
     /// TIFF tiles.
     ///

@@ -130,6 +130,27 @@ fn content_over_the_buffer_and_the_limit_is_refused() {
 }
 
 #[test]
+fn a_prefix_stops_at_the_limit() {
+    // 4 KiB of one byte, the limit at 1000: a prefix of 1000 bytes, nothing written behind it
+    let frame = rle_frame(17, 2, 2048);
+    let limits = Limits::default().with_max_output(1000);
+    let mut decoder = Decoder::with_options(DecodeOptions::new().with_limits(limits));
+    let mut out = vec![0; 4096];
+    assert_eq!(decoder.decode_prefix_into(&frame, &mut out), Ok(1000));
+    assert!(out[..1000].iter().all(|&it| it == b'x'));
+    assert!(out[1000..].iter().all(|&it| it == 0));
+    // the whole content is refused
+    assert_eq!(
+        decoder.decode_into(&frame, &mut out),
+        Err(Error::DstSizeTooSmall)
+    );
+    assert_eq!(
+        decoder.decode_to_vec(&frame, 4096),
+        Err(Error::DstSizeTooSmall)
+    );
+}
+
+#[test]
 fn headers_that_cannot_hold_are_refused() {
     let mut out = vec![0; 1000];
     let mut decode = |frame: &[u8]| Decoder::new().decode_into(frame, &mut out);

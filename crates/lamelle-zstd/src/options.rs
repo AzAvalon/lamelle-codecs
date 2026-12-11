@@ -11,8 +11,10 @@ pub struct Limits {
     /// default, as in zstd's streaming decoder. [`crate::Decoder::decode_into`] keeps none: the
     /// caller's buffer is the window.
     pub max_window_log: u32,
-    /// Bytes of content: more is [`crate::Error::DstSizeTooSmall`], whatever room the buffer
-    /// has. No limit by default.
+    /// Bytes of content, whatever room the buffer has: more is
+    /// [`crate::Error::DstSizeTooSmall`] for [`crate::Decoder::decode_into`] and
+    /// [`crate::Decoder::decode_to_vec`], while [`crate::Decoder::decode_prefix_into`] stops there
+    /// as at the end of its buffer. No limit by default.
     pub max_output: usize,
 }
 
