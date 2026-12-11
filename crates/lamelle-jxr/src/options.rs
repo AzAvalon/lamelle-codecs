@@ -56,9 +56,8 @@ pub struct Limits {
     /// Most pixels of the full image (width × height).
     pub max_pixels: u64,
     /// Most bytes of each of the two largest needs of a decode, checked one by one: the decoded
-    /// picture (the output, and as much again in the [`crate::Decoder`] when the rows of the
-    /// caller's buffer are not contiguous), and the coefficients of the tiles the decode reads.
-    /// The rows of samples a decode works on, a few for each strip, are not counted.
+    /// picture, and the coefficients of the tiles the decode reads. The rows of samples a decode
+    /// works on, a few for each strip, are not counted.
     pub max_memory: u64,
 }
 

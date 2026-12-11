@@ -36,10 +36,12 @@ fn format_components(
     request: OutputFormatRequest,
 ) -> Result<DecodedSamples, OutputFormatError> {
     super::validate::validate_request(planes, alpha, request)?;
-    let length = request
+    let row = request
         .pixel_format
         .row_elements(request.crop.width)
-        .and_then(|row| row.checked_mul(request.crop.height as usize))
+        .ok_or_else(|| OutputFormatError::arithmetic("calculating output element count"))?;
+    let length = row
+        .checked_mul(request.crop.height as usize)
         .ok_or_else(|| OutputFormatError::arithmetic("calculating output element count"))?;
     let mut samples = zeroed_samples(request.pixel_format, length);
     format_components_into_with_cpu(
@@ -48,6 +50,7 @@ fn format_components(
         request,
         CpuCapabilities::detect(),
         borrow_samples(&mut samples),
+        row,
     )?;
     Ok(samples)
 }
@@ -709,6 +712,7 @@ fn rgba_u8_premultiplication_into_a_destination_matches_the_allocated_result() {
             req,
             CpuCapabilities::detect(),
             DecodedSamplesMut::U8(&mut destination),
+            8,
         )
         .unwrap();
         assert_eq!(destination, [32, 32, 32, 64, 128, 128, 128, 255]);

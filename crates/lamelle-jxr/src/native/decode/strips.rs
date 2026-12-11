@@ -277,7 +277,7 @@ fn joined_bands(
 }
 
 /// Decodes `images` into `destination`, which holds the whole output
-/// `output` describes, or reads and reconstructs them for their errors
+/// `output` describes, rows `stride` elements apart, or reads and reconstructs them for their errors
 /// alone when the output could not be prepared.
 ///
 /// `held` is a stage that failed before any strip began. Returns the
@@ -287,14 +287,14 @@ pub(super) fn decode(
     images: Images<'_>,
     request: &DecodeRequest,
     cpu: CpuCapabilities,
-    output: Option<(OutputFormatRequest, DecodedSamplesMut<'_>)>,
+    output: Option<(OutputFormatRequest, DecodedSamplesMut<'_>, usize)>,
     workspaces: &mut Vec<StripWorkspace>,
     mut held: Failure,
 ) -> DecodeOutcome {
     let layout = Layout::plan(images, request, cpu.executor());
     let mut outputs: Vec<Option<OutputRows<'_>>> = match output.filter(|_| held.is_none()) {
-        Some((request, destination)) => {
-            match layout.split_output(images, request, cpu, destination) {
+        Some((request, destination, stride)) => {
+            match layout.split_output(images, request, cpu, destination, stride) {
                 Ok(outputs) => outputs.into_iter().map(Some).collect(),
                 Err(error) => {
                     held = Some((Stage::Output, error));
@@ -459,7 +459,7 @@ fn run_joins(
 
 impl Layout {
     /// Divides `destination`, which holds the whole output `request`
-    /// describes, among the strips and joins: an output for each strip, in
+    /// describes, rows `stride` elements apart, among the strips and joins: an output for each strip, in
     /// order, then one for each join.
     fn split_output<'d>(
         &self,
@@ -467,6 +467,7 @@ impl Layout {
         request: OutputFormatRequest,
         cpu: CpuCapabilities,
         destination: DecodedSamplesMut<'d>,
+        stride: usize,
     ) -> Result<Vec<OutputRows<'d>>, JxrError> {
         let has_alpha = images.alpha.is_some() || images.integrated_alpha;
         let origin = Window::of_plan(images.primary.plan)?.origin_y;
@@ -477,7 +478,7 @@ impl Layout {
             .iter()
             .map(|rows| (origin + u32::try_from(rows.stored.end).unwrap_or(u32::MAX)) * 16)
             .collect();
-        let split = OutputRows::split(request, has_alpha, cpu, destination, &cuts)?;
+        let split = OutputRows::split(request, has_alpha, cpu, destination, stride, &cuts)?;
         if self.joins.is_empty() {
             return Ok(split);
         }

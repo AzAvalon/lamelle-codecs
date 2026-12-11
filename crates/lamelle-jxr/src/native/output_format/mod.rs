@@ -19,7 +19,9 @@ mod validate;
 mod tests;
 
 pub use error::OutputFormatError;
-pub(crate) use packing::{format_components_into_with_cpu, split_samples, stores_with_vectors};
+pub(crate) use packing::{
+    format_components_into_with_cpu, split_samples, stores_with_vectors, strided_length,
+};
 pub(crate) use planar::{
     PlanarPlane, format_planar_plane_into, format_planar_yuv_into, planar_planes,
 };
