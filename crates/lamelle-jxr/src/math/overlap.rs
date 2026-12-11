@@ -483,6 +483,7 @@ mod tests {
         }
     }
 
+    #[cfg_attr(miri, ignore = "exhaustive, scalar code only: too slow under Miri")]
     #[test]
     fn forward_and_inverse_subsampled_filters_are_exact_inverses() {
         for bits in [1, 4, 9, 17, 24] {
