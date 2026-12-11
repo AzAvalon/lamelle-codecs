@@ -55,7 +55,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         // lamelle-jxr refuses what its limits (memory) refuse earlier than jxr's
         (Err(lamelle_jxr::Error::LimitExceeded), Some(_)) => {}
         // a colour image coded as luma alone: jxr refuses it, lamelle-jxr decodes it as jxrlib
-        (Ok(_), None) if header.color == ColorSpace::Gray && header.channels == 3 => {}
+        (Ok(_), None) if header.coded == ColorSpace::Gray && header.channels == 3 => {}
         _ => panic!("lamelle-jxr: {:?}, jxr: {}", ours.as_ref().err(), theirs.is_some()),
     }
 });
