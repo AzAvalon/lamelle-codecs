@@ -6,7 +6,7 @@ memory than the limit, or the error `Internal` (which the code rules out) is a b
 
 | Target | Input | Checks |
 |---|---|---|
-| `decode` | a mode byte (format, scale, colour transform or planes, strict or lenient), then the stream | no panic, no `Internal`, the same result at every instruction set, and from a decoder that has decoded another image first |
+| `decode` | a mode byte (format, scale, colour transform or planes, strict or lenient), then the stream | no panic, no `Internal`, the same result from a decoder that has decoded another image first |
 | `tables` | a mode byte, a 2-byte little-endian length, a table-specification stream of that length, then an abbreviated stream | the same, and a second decode with the same decoder gives the same result |
 | `differential` | a mode byte, then the stream | the same at every instruction set; where libjpeg-turbo decodes the stream with no error and no warning and every dequantized coefficient is in range (`IN_RANGE`), its bytes, strict or lenient; for 12-bit and lossless images of 9 to 16 bits, its samples (`tj3Decompress12`, `tj3Decompress16`) |
 | `header` | a mode byte, then the stream | the headers alone: sizes that hold together, and no image decoded from headers that `read_header` refuses |
@@ -16,7 +16,7 @@ megapixels (as scaled) is not decoded: it must be refused by `with_max_frame`, b
 `Limits::max_pixels` and for want of a buffer, each with its own error. Decodes take at most 64 MiB
 (`Limits::max_memory`), which libjpeg-turbo does not limit: where that refuses an image that
 libjpeg-turbo decodes, a decode with the default limits must give it. The rows, and those of the
-planes, are a few bytes apart in the buffer, and a byte written between them is a bug. Each input is decoded at every instruction set of the processor.
+planes, are a few bytes apart in the buffer, and a byte written between them is a bug. The `differential` target decodes each input at every instruction set of the processor; `decode` at the best one only.
 
 ## Running
 
