@@ -35,8 +35,6 @@ pub fn prepare_plan(
     request
         .limits
         .check_host_allocation_bytes(host_output_bytes)?;
-    let reconstruction_region =
-        reconstruction_region(output_region, info.dimensions(), info.primary.overlap);
     let primary = plane_plan(&info, 0);
     let alpha = should_prepare_alpha(info.alpha_mode, request.alpha)
         .then(|| {
@@ -72,7 +70,6 @@ pub fn prepare_plan(
         primary,
         alpha,
         tiles,
-        reconstruction_region,
         output_region,
         decoded_region,
         scale: request.scale,
@@ -225,40 +222,6 @@ fn plane_plan(info: &crate::types::ImageInfo, coefficient_plane: usize) -> Plane
         macroblocks_y,
         overlap: info.primary.overlap,
         coefficient_plane,
-    }
-}
-
-fn reconstruction_region(
-    region: Rect,
-    dimensions: (u32, u32),
-    overlap: crate::types::OverlapMode,
-) -> Rect {
-    let halo = if matches!(overlap, crate::types::OverlapMode::None) {
-        0
-    } else {
-        16
-    };
-    let x0 = (region.x / 16) * 16;
-    let y0 = (region.y / 16) * 16;
-    let right = region
-        .x
-        .saturating_add(region.w)
-        .div_ceil(16)
-        .saturating_mul(16);
-    let bottom = region
-        .y
-        .saturating_add(region.h)
-        .div_ceil(16)
-        .saturating_mul(16);
-    let x = x0.saturating_sub(halo);
-    let y = y0.saturating_sub(halo);
-    let right = right.saturating_add(halo).min(dimensions.0);
-    let bottom = bottom.saturating_add(halo).min(dimensions.1);
-    Rect {
-        x,
-        y,
-        w: right.saturating_sub(x),
-        h: bottom.saturating_sub(y),
     }
 }
 

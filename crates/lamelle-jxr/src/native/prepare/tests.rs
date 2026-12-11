@@ -5,8 +5,7 @@ use crate::types::{
 
 use super::{
     coefficients_per_macroblock, host_output_bytes, indexed_tile_packet_ranges,
-    interpolates_chroma, native_output_region, reconstruction_bounds, reconstruction_region,
-    should_prepare_alpha,
+    interpolates_chroma, native_output_region, reconstruction_bounds, should_prepare_alpha,
 };
 
 #[test]
@@ -100,29 +99,6 @@ fn coefficient_accounting_matches_normative_macroblock_shapes() {
     assert_eq!(
         coefficients_per_macroblock(ColorFormat::NComponent(5), BandPresence::NoFlexbits),
         5 * 256
-    );
-}
-
-#[test]
-fn overlap_region_includes_one_macroblock_halo() {
-    let region = reconstruction_region(
-        Rect {
-            x: 32,
-            y: 32,
-            w: 16,
-            h: 16,
-        },
-        (128, 128),
-        OverlapMode::One,
-    );
-    assert_eq!(
-        region,
-        Rect {
-            x: 16,
-            y: 16,
-            w: 48,
-            h: 48,
-        }
     );
 }
 
