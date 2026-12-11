@@ -158,6 +158,7 @@ unsafe fn store_pixels<const BYTES: usize>(
     cr: uint8x16_t,
     to: *mut u8,
 ) {
+    const { assert!(BYTES == 3 || BYTES == 4) };
     let ([cb_low, cb_high], [cr_low, cr_high]) = (centered(cb), centered(cr));
     let low = convert8_centered(
         vreinterpretq_s16_u16(vmovl_u8(vget_low_u8(luma))),

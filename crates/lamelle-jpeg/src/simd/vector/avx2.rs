@@ -283,6 +283,7 @@ impl Simd<2> for Avx2 {
         out: &mut [u8],
         at: [usize; 2],
     ) -> bool {
+        const { assert!(BYTES == 3 || BYTES == 4) };
         if at.iter().any(|&start| {
             start
                 .checked_add(8 * BYTES)
