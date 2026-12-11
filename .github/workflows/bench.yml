@@ -85,6 +85,9 @@ jobs:
         AWS_REQUEST_CHECKSUM_CALCULATION=when_required
         AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
         BENCH_ROUNDS=${{ inputs.rounds || '7' }}
+        # JPEG XR: 3 rounds of 3 (9 and 5 by default, about 70 min on GitHub's runners)
+        JXR_BENCH_ROUNDS=3
+        JXR_BENCH_REPS=3
       setup-cmd: ${{ matrix.wasm && 'rustup target add wasm32-wasip1 && ' || '' }}make pull-corpus CODECS=${{ matrix.codec }}
       test-cmd: |
         lscpu >> "$GITHUB_STEP_SUMMARY"
