@@ -7,7 +7,7 @@ use crate::frame::BlockHeader;
 use crate::huffman;
 use crate::huffman_table::HuffmanTable;
 use crate::literals::{LITERALS_PADDING, LiteralsHeader};
-use crate::sequences::{predefined_tables, read_rle_table, read_table, run_sequences};
+use crate::sequences::{KeptEntries, predefined_tables, read_rle_table, read_table, run_sequences};
 use crate::tables::Tables;
 
 /// Where the table is that a block can repeat.
@@ -36,6 +36,7 @@ pub(crate) struct BlockDecoder {
     /// By [`CodeKind`].
     sequence_sources: [Source; 3],
     repeat_offsets: [u32; 3],
+    entries: KeptEntries,
 }
 
 fn get_or_allocate<T>(slot: &mut Option<Box<T>>, allocate: fn() -> Box<T>) -> &mut T {
@@ -168,7 +169,8 @@ impl BlockDecoder {
         let (mut len, mut used_literals) = (0, 0);
         if count != 0 {
             let (own, sources) = (&mut self.sequences, &mut self.sequence_sources);
-            let (tables, stream) = select_tables(descriptions, own, sources)?;
+            let kept = &mut self.entries;
+            let (tables, stream) = select_tables(descriptions, own, sources, kept)?;
             if room == 0 {
                 return Err(Error::DstSizeTooSmall);
             }
@@ -182,6 +184,7 @@ impl BlockDecoder {
                 literals,
                 state,
                 &mut destination,
+                kept,
             )?;
         } else if !descriptions.is_empty() {
             return Err(Error::CorruptionDetected);
@@ -197,6 +200,7 @@ fn select_tables<'t, 's>(
     src: &'s [u8],
     own: &'t mut Option<Box<Tables>>,
     sources: &mut [Source; 3],
+    kept: &mut KeptEntries,
 ) -> Result<([&'t Tables; 3], &'s [u8])> {
     let (&modes, mut src) = src.split_first().ok_or(Error::SrcSizeWrong)?;
     if modes & 3 != 0 {
@@ -218,6 +222,7 @@ fn select_tables<'t, 's>(
             Encoding::Rle => read_rle_table,
             _ => continue,
         };
+        kept.forget(kind as usize);
         let len = read(get_or_allocate(own, Tables::allocate), kind, src)?;
         src = src.get(len..).ok_or(Error::Internal)?;
     }
