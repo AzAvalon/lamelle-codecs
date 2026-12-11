@@ -22,14 +22,16 @@ use crate::native::{ParsedCodestream, executor::Executor, metadata::internal_col
 
 pub(crate) use dispatch::BandDecoder;
 pub use error::TileDecodeError;
+pub(crate) use plane::ReaderPool;
 
 /// [`decode_tiles_reusing`], reading several tiles side by side through
-/// `executor`.
+/// `executor`, their plane readers in the storage of `readers`.
 pub(crate) fn decode_tiles_reusing_on(
     source: &[u8],
     parsed: &ParsedCodestream,
     plan: &PreparedPlan,
     arena: &mut CoefficientArena,
+    readers: &mut ReaderPool,
     executor: Executor,
 ) -> Result<bool, TileDecodeError> {
     let (layouts, coefficient_count, macroblock_count) = planned(parsed, plan)?;
@@ -44,6 +46,7 @@ pub(crate) fn decode_tiles_reusing_on(
             macroblocks: &mut arena.macroblocks,
             planes: &mut arena.planes,
         },
+        readers,
         executor,
     )?;
     arena
@@ -69,6 +72,7 @@ fn decode_planes(
     plan: &PreparedPlan,
     layouts: &[output::PlaneLayout],
     storage: PlaneStorage<'_>,
+    readers: &mut ReaderPool,
     executor: Executor,
 ) -> Result<(), TileDecodeError> {
     let PlaneStorage {
@@ -79,7 +83,8 @@ fn decode_planes(
     let locations = tile_locations(plan, plan.tiles.len())?;
     let coefficient_count = coefficients.len();
     let writers = output::split_planes(coefficients, layouts, &plan.tiles)?;
-    let decoded = dispatch::decode_packets(source, parsed, plan, &locations, writers, executor)?;
+    let decoded =
+        dispatch::decode_packets(source, parsed, plan, &locations, writers, readers, executor)?;
     let written = output::append_metadata(macroblocks, planes, &decoded, layouts)?;
     if written != coefficient_count {
         return Err(TileDecodeError::InvalidPlan(

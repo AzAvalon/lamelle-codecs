@@ -19,7 +19,7 @@ use super::{
     high_pass::HighpassPayload,
     output::PlaneWriter,
     packet_slice,
-    plane::PlaneReader,
+    plane::{PlaneReader, ReaderPool},
     quantizer::TileQuantizers,
     spatial::{MacroblockPosition, consume_byte_alignment, parse_packet_prefix, read_trim},
     spatial_tile::TilePlanes,
@@ -67,12 +67,15 @@ impl<'a> FrequencyRows<'a> {
     /// here. A reader that took each packet whole would have read every
     /// packet before it first, and reported what it found there; so the
     /// failure is held until [`Self::decode_row`] has done the same.
+    ///
+    /// The plane readers take their storage from `readers`.
     pub(super) fn open(
         source: &'a [u8],
         planes: TilePlanes<'a>,
         ranges: FrequencyPacketRanges,
         width: usize,
         height: usize,
+        readers: &mut ReaderPool,
     ) -> Result<Self, TileDecodeError> {
         if let Some((_, alpha_bands)) = planes.alpha {
             validate_band_subset(planes.primary_bands, alpha_bands)?;
@@ -84,7 +87,15 @@ impl<'a> FrequencyRows<'a> {
         // a plane holds the macroblocks of a whole row.
         let mut plane = |header, colour, bands| {
             let quantizers = TileQuantizers::parse_dc_packet(&mut dc, header)?;
-            PlaneReader::new(header, colour, bands, quantizers, width, width)
+            PlaneReader::new(
+                readers.take(),
+                header,
+                colour,
+                bands,
+                quantizers,
+                width,
+                width,
+            )
         };
         let mut states = vec![plane(planes.primary, planes.primary_colour, bands)?];
         if let Some((header, bands)) = planes.alpha {
@@ -110,54 +121,11 @@ impl<'a> FrequencyRows<'a> {
         Ok(rows)
     }
 
-    /// The planes the reader reads: the primary, and an integrated alpha.
-    pub(super) fn plane_count(&self) -> usize {
-        self.planes.len()
-    }
-
-    /// [`Self::open`] in the storage of `self`, the reader of a tile read
-    /// to its end.
-    pub(super) fn reopen(
-        &mut self,
-        source: &'a [u8],
-        planes: TilePlanes<'a>,
-        ranges: FrequencyPacketRanges,
-        width: usize,
-        height: usize,
-    ) -> Result<(), TileDecodeError> {
-        if let Some((_, alpha_bands)) = planes.alpha {
-            validate_band_subset(planes.primary_bands, alpha_bands)?;
+    /// Keeps the storage of the plane readers in `readers`.
+    pub(super) fn release(self, readers: &mut ReaderPool) {
+        for plane in self.planes {
+            readers.keep(plane);
         }
-        let mut dc = PacketBitReader::new(packet_slice(source, ranges.dc)?);
-        parse_packet_prefix(&mut dc)?;
-        let count = 1 + usize::from(planes.alpha.is_some());
-        if self.planes.len() != count {
-            return Err(TileDecodeError::InvalidPlan("reused tile reader planes"));
-        }
-        for (index, plane) in self.planes.iter_mut().enumerate() {
-            let (header, colour, bands) = match (index, planes.alpha) {
-                (0, _) => (planes.primary, planes.primary_colour, planes.primary_bands),
-                (_, Some((header, bands))) => (header, ColorFormat::Luma, bands),
-                (_, None) => return Err(TileDecodeError::InvalidPlan("reused tile reader planes")),
-            };
-            let quantizers = TileQuantizers::parse_dc_packet(&mut dc, header)?;
-            plane.reset(header, colour, bands, quantizers, width, width)?;
-        }
-        self.width = width;
-        self.height = height;
-        self.dc = dc;
-        self.low_pass = None;
-        self.high_pass = None;
-        self.flexbits = None;
-        self.trim = 0;
-        self.failed = None;
-        for band in [LOW_PASS, HIGH_PASS, FLEXBITS] {
-            if let Err(error) = self.open_band(source, ranges, band, planes.trim_present) {
-                self.failed = Some((band, error));
-                break;
-            }
-        }
-        Ok(())
     }
 
     /// Opens the packet of `band`, if the tile codes one, and reads its

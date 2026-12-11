@@ -269,6 +269,7 @@ fn reconstruct_reduced_with_workspace(
         parsed,
         plan,
         &mut primary.arena,
+        &mut primary.readers,
         cpu.executor(),
     )?);
     if plan.info.alpha_mode == AlphaMode::Integrated {
@@ -314,6 +315,7 @@ fn reconstruct_reduced_with_workspace(
                 request,
                 cpu,
                 &mut separate.arena,
+                &mut separate.readers,
                 &mut separate.reconstruction,
             )?;
             reuses += u64::from(alpha_reused);

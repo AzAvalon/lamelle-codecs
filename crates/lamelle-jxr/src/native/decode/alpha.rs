@@ -17,6 +17,7 @@ pub(super) fn reconstruct_separate_alpha_with_workspace(
     request: &DecodeRequest,
     cpu: CpuCapabilities,
     arena: &mut crate::types::CoefficientArena,
+    readers: &mut crate::native::tile_decode::ReaderPool,
     workspace: &mut ReconstructionWorkspace,
 ) -> Result<(PlanarSamples, bool), JxrError> {
     let (alpha_parsed, alpha_plan) = prepare_separate_alpha(source, parsed, primary_plan, request)?;
@@ -25,6 +26,7 @@ pub(super) fn reconstruct_separate_alpha_with_workspace(
         &alpha_parsed,
         &alpha_plan,
         arena,
+        readers,
         cpu.executor(),
     )?;
     let (components, _) =
