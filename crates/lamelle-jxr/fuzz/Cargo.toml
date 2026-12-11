@@ -35,3 +35,10 @@ path = "fuzz_targets/differential.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "region"
+path = "fuzz_targets/region.rs"
+test = false
+doc = false
+bench = false
