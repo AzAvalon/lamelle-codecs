@@ -27,7 +27,8 @@ pub enum Error {
     InvalidBufferSize,
     /// Memory was refused.
     OutOfMemory,
-    /// The scan data ends before the image does (strict decoding).
+    /// The Huffman-coded scan data ends before the image does (strict decoding). Arithmetic-coded
+    /// data may end early ([`crate::DecodeOptions::strict`]).
     TruncatedData,
     /// The scan data holds a code that its table lacks, or a wrong restart marker (strict
     /// decoding).
