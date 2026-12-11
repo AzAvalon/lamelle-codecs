@@ -426,3 +426,21 @@ fn raw_and_rle_blocks_over_the_maximum_are_refused() {
         assert_eq!(result, Err(Error::CorruptionDetected));
     }
 }
+
+#[test]
+fn decode_to_vec_gives_the_error_of_decode_into() {
+    // a window of 1 KiB, then a compressed block of 4 literals and a match of 1027 bytes: over
+    // the maximum, and over the 1 KiB that the headers bound the content to
+    let frame = hex("28b52ffd 0000 4d0000 2161 01 54 04022e 0010");
+    assert_eq!(at_once(&frame, 1 << 20), Err(Error::CorruptionDetected));
+    #[cfg(not(target_family = "wasm"))]
+    assert!(zstd::bulk::decompress(&frame, 1 << 20).is_err());
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frame, 1 << 20),
+        Err(Error::CorruptionDetected)
+    );
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frame, 1030),
+        Err(Error::DstSizeTooSmall)
+    );
+}

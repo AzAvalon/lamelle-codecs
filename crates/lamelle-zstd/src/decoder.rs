@@ -84,7 +84,9 @@ impl Decoder {
     /// Decodes all of `src` into a new vector of at most `capacity` bytes (and
     /// [`crate::Limits::max_output`]). `src` is decoded once, into a vector as long as the headers
     /// of its frames and blocks allow its content to be (declared sizes, raw and RLE blocks, and
-    /// the maximum for a compressed block) up to `capacity`, then truncated.
+    /// the maximum for a compressed block) up to `capacity`, then truncated. A corrupt block that
+    /// would write past that bound is decoded again with all of `capacity`, for the error that
+    /// [`Self::decode_into`] gives with it.
     ///
     /// `capacity` is what bounds the memory against a decompression bomb (a few bytes of RLE
     /// blocks declare gigabytes): with untrusted input, pass the most you accept, not
@@ -101,19 +103,28 @@ impl Decoder {
         {
             return Err(Error::DstSizeTooSmall);
         }
-        // With room for the bound, the result is that of room for `most`.
+        // Content fits in the bound; with less room than `most`, only the error can differ.
         let len = content_bound(src).min(most);
-        // Allocated zeroed (`calloc`: fresh pages are not written twice), once the allocator
-        // has said that it has room, so that a failure is an error.
-        Vec::<u8>::new().try_reserve_exact(len)?;
-        let mut out = vec![0; len];
-        let written = self.decode_into(src, &mut out)?;
+        let (mut out, written) = match self.decode_to_new(src, len) {
+            Err(Error::DstSizeTooSmall) if len < most => self.decode_to_new(src, most)?,
+            result => result?,
+        };
         out.truncate(written);
         // compressed blocks that are not full
         if out.capacity() - written > written {
             out.shrink_to_fit();
         }
         Ok(out)
+    }
+
+    /// Into a new vector of `len` bytes.
+    fn decode_to_new(&mut self, src: &[u8], len: usize) -> Result<(Vec<u8>, usize)> {
+        // Allocated zeroed (`calloc`: fresh pages are not written twice), once the allocator
+        // has said that it has room, so that a failure is an error.
+        Vec::<u8>::new().try_reserve_exact(len)?;
+        let mut out = vec![0; len];
+        let written = self.decode_into(src, &mut out)?;
+        Ok((out, written))
     }
 
     fn decode(&mut self, mut src: &[u8], dst: &mut [u8], is_prefix: bool) -> Result<usize> {
