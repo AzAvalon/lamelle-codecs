@@ -123,7 +123,7 @@ fuzz:
 ## and stores of the vector kernels show here.
 asan:
 	RUSTFLAGS="-Zsanitizer=address" CARGO_PROFILE_DEV_DEBUG=line-tables-only ASAN_OPTIONS=detect_leaks=1 \
-		cargo +$(NIGHTLY) nextest run $(PKGS) --all-features --no-fail-fast \
+		cargo +$(NIGHTLY) nextest run --profile asan $(PKGS) --all-features --no-fail-fast \
 		-Zbuild-std --target $(HOST)
 
 ## The same under MemorySanitizer: reads of uninitialised memory. The C code of the tests (libzstd,
