@@ -11,8 +11,11 @@ memory than the limit, or the error `Internal` (which the code rules out) is a b
 | `differential` | a mode byte, then the stream | the same at every instruction set; where libjpeg-turbo decodes the stream with no error and no warning and every dequantized coefficient is in range (`IN_RANGE`), its bytes, strict or lenient; for 12-bit and lossless images of 9 to 16 bits, its samples (`tj3Decompress12`, `tj3Decompress16`) |
 | `header` | a mode byte, then the stream | the headers alone: sizes that hold together, and no image decoded from headers that `read_header` refuses |
 
-The entry points are in `lamelle_jpeg::fuzzing` (feature `fuzzing`). Frames larger than 4
-megapixels are skipped. Each input is decoded at every instruction set of the processor.
+The entry points are in `lamelle_jpeg::fuzzing` (feature `fuzzing`). An image larger than 4
+megapixels (as scaled) is not decoded: it must be refused by `with_max_frame`, by
+`Limits::max_pixels` and for want of a buffer. Decodes take at most 64 MiB (`Limits::max_memory`),
+which libjpeg-turbo does not limit. The rows are a few bytes apart in the buffer, and a byte
+written between them is a bug. Each input is decoded at every instruction set of the processor.
 
 ## Running
 

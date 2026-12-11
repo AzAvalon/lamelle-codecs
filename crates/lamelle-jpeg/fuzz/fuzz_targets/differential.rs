@@ -8,7 +8,7 @@
 #![no_main]
 
 use lamelle_jpeg::fuzzing::{IN_RANGE, decode_on_every_isa, options, take_largest_coefficient};
-use lamelle_jpeg::{ColorTransform, Decoder, PixelFormat};
+use lamelle_jpeg::{ColorTransform, Decoder, Error, PixelFormat};
 use turbojpeg::{Decompressor, Image, ScalingFactor, raw};
 
 /// libjpeg-turbo's samples of an image of 9 to 16 bits, little-endian; None on any error or
@@ -59,6 +59,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         };
         match ours {
             Ok(ours) => assert!(ours == turbo, "samples differ from libjpeg-turbo's"),
+            // the memory limit of the targets, which libjpeg-turbo does not have
+            Err(Error::LimitExceeded) => {}
             Err(error) => panic!("libjpeg-turbo decodes this; lamelle-jpeg: {error}"),
         }
         return;
@@ -82,6 +84,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     }
     match ours {
         Ok(ours) => assert!(ours == pixels || !in_range, "pixels differ from libjpeg-turbo's"),
+        Err(Error::LimitExceeded) => {}
         Err(error) => panic!("libjpeg-turbo decodes this; lamelle-jpeg: {error}"),
     }
 });

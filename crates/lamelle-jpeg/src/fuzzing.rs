@@ -4,7 +4,7 @@
 #![allow(clippy::panic, reason = "a fuzz target reports a bug by panicking")]
 
 use crate::coefficients::block::Block;
-use crate::{ColorTransform, DecodeOptions, Decoder, Error, PixelFormat};
+use crate::{ColorTransform, DecodeOptions, Decoder, Error, Header, Limits, PixelFormat, Result};
 use core::cell::Cell;
 
 /// The largest dequantized coefficient (in magnitude) that a JPEG encoder of 8-bit samples can
@@ -67,9 +67,17 @@ pub fn decode_on_every_isa(data: &[u8], options: &DecodeOptions) -> Option<Resul
     first.flatten()
 }
 
-/// The largest image the targets decode: larger frames are skipped, as a caller that knows the
-/// size of its tiles would refuse them.
+/// The largest image the targets decode. A larger one is only refused: by `max_frame`, as a
+/// caller that knows the size of its tiles would refuse it, then by the limits or the size of
+/// the buffer, before anything is allocated.
 const MAX_PIXELS: u64 = 1 << 22;
+/// A side of [`MAX_PIXELS`].
+const MAX_SIDE: u32 = 1 << 11;
+/// The memory of a decode: a progressive frame of [`MAX_PIXELS`] takes less than half of it, one
+/// of 64 times as many pixels (scaled by 1/8) is refused.
+const MAX_MEMORY: u64 = 1 << 26;
+/// Samples between the rows of the image, which decoding leaves as they are.
+const GAP: usize = 5;
 
 /// The options a mode byte picks: format (bits 0 and 1), scale (bits 2 to 4), colour
 /// transform (bits 5 and 6; 3 asks for the planes, [`wants_planes`]) and lenient decoding (bit 7).
@@ -88,6 +96,7 @@ pub fn options(mode: u8) -> DecodeOptions {
         .with_scale((mode >> 2 & 7) + 1)
         .with_color_transform(transform)
         .with_strict(mode & 0x80 == 0)
+        .with_limits(Limits::default().with_max_memory(MAX_MEMORY))
 }
 
 /// Whether a mode byte asks for the planes of the components ([`Decoder::decode_planes_into`]).
@@ -95,8 +104,9 @@ pub fn wants_planes(mode: u8) -> bool {
     mode >> 5 & 3 == 3
 }
 
-/// Decodes `data` with `decoder`; `None` if its frame is too large to try. An image of more than
-/// 8 bits gives its samples little-endian ([`Decoder::decode_into_u16`]).
+/// Decodes `data` with `decoder`; `None` if its frame is too large to try, once it is refused. An
+/// image of more than 8 bits gives its samples little-endian ([`Decoder::decode_into_u16`]). The
+/// rows are a few samples apart in the buffer, and given without the gaps.
 pub fn decode_with(
     decoder: &mut Decoder,
     data: &[u8],
@@ -108,21 +118,68 @@ pub fn decode_with(
     };
     let (width, height) = header.scaled_size(options.scale_eighths);
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        refuse_without_buffer(decoder, data, &header, options);
         return None;
     }
-    let stride = width as usize * options.format.bytes_per_pixel();
-    let len = stride * height as usize;
+    let row = width as usize * options.format.bytes_per_pixel();
+    let height = height as usize;
     let result = if header.is_wide() {
-        let mut out = vec![0u16; len];
-        let result = decoder.decode_into_u16(data, options, &mut out, stride);
-        result.map(|_| out.iter().flat_map(|it| it.to_le_bytes()).collect())
+        let run = |out: &mut [u16], stride| decoder.decode_into_u16(data, options, out, stride);
+        let result = decode_rows(row, height, 0xA5A5, run);
+        result.map(|out| out.iter().flat_map(|it| it.to_le_bytes()).collect())
     } else {
-        let mut out = vec![0; len];
-        decoder
-            .decode_into(data, options, &mut out, stride)
-            .map(|_| out)
+        let run = |out: &mut [u8], stride| decoder.decode_into(data, options, out, stride);
+        decode_rows(row, height, 0xA5, run)
     };
     Some(result.map_err(checked))
+}
+
+/// Runs `decode` on rows of `row` samples, [`GAP`] apart, which start as `fill`: panics if a
+/// sample between them changes. Returns the rows, back to back.
+fn decode_rows<S: Copy + PartialEq>(
+    row: usize,
+    height: usize,
+    fill: S,
+    decode: impl FnOnce(&mut [S], usize) -> Result<Header>,
+) -> Result<Vec<S>> {
+    let stride = row + GAP;
+    // No gap after the last row: the buffer is as small as it may be.
+    let mut out = vec![fill; (stride * height).saturating_sub(GAP)];
+    let result = decode(&mut out, stride);
+    let rows = out.chunks(stride);
+    if rows
+        .clone()
+        .any(|it| it.iter().skip(row).any(|&sample| sample != fill))
+    {
+        panic!("a decode wrote between the rows");
+    }
+    result.map(|_| rows.flat_map(|it| it.iter().take(row)).copied().collect())
+}
+
+/// A frame over [`MAX_PIXELS`] is refused: larger than `max_frame`, over the limit of pixels,
+/// and with no buffer.
+fn refuse_without_buffer(
+    decoder: &mut Decoder,
+    data: &[u8],
+    header: &Header,
+    options: &DecodeOptions,
+) {
+    let small_frame = options.with_max_frame(MAX_SIDE, MAX_SIDE);
+    let few_pixels = options.with_limits(options.limits.with_max_pixels(MAX_PIXELS));
+    for options in [&small_frame, &few_pixels, options] {
+        let result = if header.is_wide() {
+            decoder.decode_into_u16(data, options, &mut [], 0)
+        } else {
+            decoder.decode_into(data, options, &mut [], 0)
+        };
+        match result {
+            Ok(_) => panic!(
+                "decoded a frame of {}x{} into no buffer",
+                header.width, header.height
+            ),
+            Err(error) => _ = checked(error),
+        }
+    }
 }
 
 /// The planes of `data` ([`Decoder::decode_planes_into`]), each row as wide as the plane.
