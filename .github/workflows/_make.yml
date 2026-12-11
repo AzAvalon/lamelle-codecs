@@ -1,0 +1,176 @@
+name: Make
+
+# One CI job: Makefile targets in the CI image, so `make <target>` (with the same CRATES)
+# reproduces it on a laptop. What every job shares lives here once: the CI image, the GitHub App,
+# the Rust cache policy. Called by ci.yml, nightly.yml and bench.yml.
+#
+# Two modes:
+#   default  AzAvalon/workflows' _tests_app.yml: setup, `make <target>`, then `after`.
+#   corpus   (input corpus set: the fuzz targets) a job of its own with a second cache, the
+#            corpus of earlier runs: restored from the newest one (the develop corpus nightly.yml
+#            saves), saved again when save-cache is true. No env, env-secrets nor after.
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: The Makefile target(s) and make variables, as on the command line
+        required: true
+        type: string
+      id:
+        description: "The job's id: names of its artifacts, Rust cache key by default"
+        required: true
+        type: string
+      crates:
+        description: The CRATES variable of the Makefile (empty = every crate)
+        type: string
+        default: ""
+      rustup-targets:
+        description: Rust targets to add first (the CI image has wasm32-unknown-unknown and i686 only)
+        type: string
+        default: ""
+      setup:
+        description: A command run before make (in the setup step)
+        type: string
+        default: ""
+      after:
+        description: A command run after make, in the same step
+        type: string
+        default: ""
+      env:
+        description: Environment variables, one KEY=VALUE per line (not secret)
+        type: string
+        default: ""
+      runner:
+        type: string
+        default: ubuntu-26.04
+      container-options:
+        type: string
+        default: ""
+      save-cache:
+        description: Save the Rust cache (and the corpus); pull requests only restore what develop saved
+        type: boolean
+        default: false
+      cache-key:
+        description: The Rust cache key (default the id)
+        type: string
+        default: ""
+      cache-workspaces:
+        description: rust-cache's workspaces (default the repository root)
+        type: string
+        default: ""
+      extra-upload:
+        description: Files uploaded as the artifact extra-<run id>-<attempt>-<id>, also after a failure
+        type: string
+        default: ""
+      corpus:
+        description: "Corpus mode: the directory cached between runs"
+        type: string
+        default: ""
+      corpus-key:
+        description: "Corpus mode: the prefix of its cache key"
+        type: string
+        default: ""
+      image:
+        description: The CI image
+        type: string
+        # renovate: datasource=docker depName=ghcr.io/azavalon/base
+        default: ghcr.io/azavalon/base:0.5.1-lamelle-debian-dev@sha256:e374b0597f8f0ffe875a2be5f36915a7bc03d5381f93f2806c1bffaefa3e9ec7
+    secrets:
+      app-private-key:
+        description: Private key of the CI GitHub App (secret CI_APP_PRIVATE_KEY)
+        required: true
+      env-secrets:
+        description: Secret environment variables, one KEY=VALUE per line
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  make:
+    if: inputs.corpus == ''
+    uses: AzAvalon/workflows/.github/workflows/_tests_app.yml@bbfcbaf84ef58b75527d98616f71e59183017ab2 # 0.5.0
+    permissions:
+      contents: read
+    with:
+      test-id: ${{ inputs.id }}
+      runner: ${{ inputs.runner }}
+      container-image: ${{ inputs.image }}
+      container-options: ${{ inputs.container-options }}
+      reports: false
+      env: |
+        ${{ inputs.crates != '' && format('CRATES={0}', inputs.crates) || '' }}
+        ${{ inputs.env }}
+      cache-key: ${{ inputs.cache-key || inputs.id }}
+      cache-workspaces: ${{ inputs.cache-workspaces }}
+      skip-save-cache-github: ${{ !inputs.save-cache }}
+      setup-cmd: |
+        ${{ inputs.rustup-targets != '' && format('rustup target add {0}', inputs.rustup-targets) || '' }}
+        ${{ inputs.setup }}
+      test-cmd: |
+        make ${{ inputs.target }}
+        ${{ inputs.after }}
+      post-test-cmd: "true"
+      extra-upload: ${{ inputs.extra-upload }}
+      github-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+    secrets:
+      github-private-key: ${{ secrets.app-private-key }}
+      env-secrets: ${{ secrets.env-secrets }}
+
+  corpus:
+    if: inputs.corpus != ''
+    runs-on: ${{ inputs.runner }}
+    container:
+      # the default of the input, pinned by its digest
+      image: ${{ inputs.image }} # zizmor: ignore[unpinned-images]
+      options: ${{ inputs.container-options }}
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CRATES: ${{ inputs.crates }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ inputs.cache-key || inputs.id }}
+          workspaces: ${{ inputs.cache-workspaces }}
+          save-if: ${{ inputs.save-cache }}
+      - name: Corpus of earlier runs
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ inputs.corpus }}
+          key: ${{ inputs.corpus-key }}-${{ github.run_id }}
+          restore-keys: ${{ inputs.corpus-key }}-
+      - name: Setup
+        if: inputs.rustup-targets != '' || inputs.setup != ''
+        env:
+          RUSTUP_TARGETS: ${{ inputs.rustup-targets }}
+          SETUP: ${{ inputs.setup }}
+        run: |
+          if [ -n "$RUSTUP_TARGETS" ]; then rustup target add $RUSTUP_TARGETS; fi
+          if [ -n "$SETUP" ]; then sh -ec "$SETUP"; fi
+      - name: make
+        env:
+          MAKE_ARGS: ${{ inputs.target }}
+        # an empty CRATES is every crate
+        run: |
+          if [ -z "$CRATES" ]; then unset CRATES; fi
+          make $MAKE_ARGS
+      - name: Save the corpus
+        if: ${{ !cancelled() && inputs.save-cache }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ inputs.corpus }}
+          key: ${{ inputs.corpus-key }}-${{ github.run_id }}
+      - name: Upload ${{ inputs.extra-upload }}
+        if: ${{ always() && inputs.extra-upload != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extra-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.id }}
+          path: ${{ inputs.extra-upload }}
+          if-no-files-found: ignore
+          retention-days: 5
