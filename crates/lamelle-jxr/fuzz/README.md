@@ -14,9 +14,10 @@ cargo +nightly fuzz run region fuzz/seeds/region            # FUZZ_TARGET=region
 - `differential`: the same input decoded by lamelle-jxr and by jxr 0.5.3, from which it derives:
   the same pixels, or both refuse it.
 - `region`: a mode byte, four bytes placing a region in proportion to the image, a byte of row
-  padding (its low three bits), then a JPEG XR file. Where the whole picture decodes, the region
-  decodes to its crop at the same scale, into rows that padding longer, and the padding is left as
-  it was.
+  padding (its low three bits; bits 3 to 5 for the fresh decoders), then a JPEG XR file. Where the
+  whole picture decodes, the region decodes to its crop at the same scale, into rows that padding
+  longer, and the padding is left as it was. A fresh decoder gives the same region at every
+  instruction set.
 
 `seeds/decode` holds the smallest fixtures of `tests/data` (a zero mode byte in front); the other
 fixtures make good seeds too. `seeds/region` holds the streams of `tests/data/regions` and two

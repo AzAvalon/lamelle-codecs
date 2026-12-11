@@ -143,7 +143,8 @@ fn decode_padded(
 
 /// A mode byte, four bytes placing a region, a byte of row padding, then a JPEG XR file. The
 /// region, decoded into rows that padding longer, is the crop of the whole picture at the same
-/// scale, and the padding is left as it was.
+/// scale, and the padding is left as it was; a fresh decoder gives the same region at every
+/// instruction set.
 pub fn region(data: &[u8]) {
     let Some((&[mode, x, y, width, height, pad], stream)) = data.split_first_chunk::<6>() else {
         return;
@@ -184,6 +185,20 @@ pub fn region(data: &[u8]) {
     }
     if part != crop {
         panic!("{region:?} is not the crop of the whole picture");
+    }
+    // the same region by a fresh decoder, at every instruction set
+    for isa in instruction_sets() {
+        let fresh = with_instruction_set(isa, || {
+            decode_padded(
+                &mut Decoder::new(),
+                stream,
+                &options,
+                usize::from(pad >> 3 & 7),
+            )
+        });
+        if fresh.as_ref() != Ok(&part) {
+            panic!("{region:?} by a fresh decoder at {isa} is not that of a reused one");
+        }
     }
 }
 
