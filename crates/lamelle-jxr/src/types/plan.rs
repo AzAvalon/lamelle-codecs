@@ -22,40 +22,16 @@ pub struct QuantizerSet {
     pub high_pass: u32,
 }
 
-/// Tile and image boundary state consumed by overlap kernels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct TileEdgeFlags(u8);
-
-impl TileEdgeFlags {
-    pub const LEFT: Self = Self(1 << 0);
-    pub const TOP: Self = Self(1 << 1);
-    pub const RIGHT: Self = Self(1 << 2);
-    pub const BOTTOM: Self = Self(1 << 3);
-    pub const HARD_TILE: Self = Self(1 << 4);
-
-    #[must_use]
-    pub const fn union(self, flag: Self) -> Self {
-        Self(self.0 | flag.0)
-    }
-}
-
-/// Structure-of-arrays metadata for GPU and CPU reconstruction.
+/// Structure-of-arrays metadata of the macroblocks of a coefficient arena.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MacroblockMetadata {
     pub coefficient_offsets: Vec<u32>,
     pub quantizers: Vec<QuantizerSet>,
     pub bands: Vec<BandPresence>,
-    pub predictions: Vec<PredictionMode>,
-    /// HP prediction direction selected from reconstructed DC/LP coefficients;
-    /// [`PredictionMode::None`] for a macroblock whose HP band is not read.
-    pub hp_predictions: Vec<PredictionMode>,
-    pub tile_edges: Vec<TileEdgeFlags>,
     /// Macroblock column in the extended coded plane.
     pub coded_x: Vec<u32>,
     /// Macroblock row in the extended coded plane.
     pub coded_y: Vec<u32>,
-    pub output_x: Vec<u32>,
-    pub output_y: Vec<u32>,
 }
 
 impl MacroblockMetadata {
@@ -69,13 +45,8 @@ impl MacroblockMetadata {
         let lengths = [
             self.quantizers.len(),
             self.bands.len(),
-            self.predictions.len(),
-            self.hp_predictions.len(),
-            self.tile_edges.len(),
             self.coded_x.len(),
             self.coded_y.len(),
-            self.output_x.len(),
-            self.output_y.len(),
         ];
         if lengths.iter().any(|&length| length != expected) {
             return Err(JxrError::new(

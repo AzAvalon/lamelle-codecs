@@ -221,7 +221,7 @@ fn table_component(
         ))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct QuantizerIndices {
     pub(super) lp: u8,
     pub(super) hp: u8,

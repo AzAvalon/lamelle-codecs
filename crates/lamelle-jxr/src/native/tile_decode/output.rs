@@ -6,7 +6,6 @@ use crate::types::{
 
 use super::{
     ComponentGeometry, TileDecodeError, coefficients_per_macroblock, dispatch::DecodedRows,
-    tile_edges,
 };
 
 /// Metadata retained for one decoded macroblock after its coefficients are stored.
@@ -400,8 +399,6 @@ fn append_tile(
     let location = tile.location;
     let width = usize::try_from(location.width)
         .map_err(|_| TileDecodeError::ArithmeticOverflow("tile width"))?;
-    let height = usize::try_from(location.height)
-        .map_err(|_| TileDecodeError::ArithmeticOverflow("tile height"))?;
     let first_row = usize::try_from(tile.rows.start)
         .map_err(|_| TileDecodeError::ArithmeticOverflow("tile row"))?;
     let rows = usize::try_from(tile.rows.end - tile.rows.start)
@@ -422,11 +419,6 @@ fn append_tile(
         metadata.coefficient_offsets.push(coefficient_offset);
         metadata.quantizers.push(record.quantizers);
         metadata.bands.push(record.bands);
-        metadata.predictions.push(record.prediction);
-        metadata.hp_predictions.push(record.hp_prediction);
-        metadata
-            .tile_edges
-            .push(tile_edges(x, y, width, height, location.hard));
         let x_mb = location
             .global_x
             .checked_add(
@@ -443,12 +435,6 @@ fn append_tile(
             .ok_or(TileDecodeError::ArithmeticOverflow("macroblock y"))?;
         metadata.coded_x.push(x_mb);
         metadata.coded_y.push(y_mb);
-        metadata
-            .output_x
-            .push(x_mb.saturating_mul(16).saturating_sub(location.margin_left));
-        metadata
-            .output_y
-            .push(y_mb.saturating_mul(16).saturating_sub(location.margin_top));
         coefficients = coefficients
             .checked_add(coefficients_per_macroblock(record.bands, block_count))
             .ok_or(TileDecodeError::ArithmeticOverflow(
