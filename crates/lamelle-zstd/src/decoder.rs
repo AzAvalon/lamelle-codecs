@@ -4,7 +4,9 @@ use crate::block::BlockDecoder;
 use crate::destination::{Destination, OVERSHOOT};
 use crate::error::{Error, Result};
 use crate::format::BlockType;
-use crate::frame::{BlockHeader, FrameHeader, Header, can_hold_headers, skippable_len};
+use crate::frame::{
+    BlockHeader, FrameHeader, Header, can_hold_headers, content_bound, skippable_len,
+};
 use crate::options::DecodeOptions;
 use crate::output::Output;
 use crate::xxhash::XxHash64;
@@ -79,14 +81,14 @@ impl Decoder {
     }
 
     /// Decodes all of `src` into a new vector of at most `capacity` bytes (and
-    /// [`crate::Limits::max_output`]). Frames that do not declare their size may be decoded more
-    /// than once, into larger vectors.
+    /// [`crate::Limits::max_output`]). `src` is decoded once, into a vector as long as the headers
+    /// of its frames and blocks allow its content to be (declared sizes, raw and RLE blocks, and
+    /// the maximum for a compressed block) up to `capacity`, then truncated.
     ///
     /// `capacity` is what bounds the memory against a decompression bomb (a few bytes of RLE
     /// blocks declare gigabytes): with untrusted input, pass the most you accept, not
     /// `usize::MAX`.
     pub fn decode_to_vec(&mut self, src: &[u8], capacity: usize) -> Result<Vec<u8>> {
-        const FIRST_GUESS_MIN: usize = 64 << 10;
         let most = capacity.min(self.options.limits.max_output);
         // refused before anything is allocated, as `decode_into` refuses it
         if let Ok(Header::Frame(header)) = Header::read(src)
@@ -98,29 +100,18 @@ impl Decoder {
         {
             return Err(Error::DstSizeTooSmall);
         }
-        // the size of the first frame only: 0 for a skippable frame, and other frames may follow
-        let declared = crate::frame_content_size(src).ok().flatten();
-        let declared = declared.and_then(|it| usize::try_from(it).ok());
-        let mut len = (declared.filter(|&it| it != 0))
-            .unwrap_or_else(|| src.len().saturating_mul(4).max(FIRST_GUESS_MIN))
-            .min(most);
-        loop {
-            let mut out = Vec::new();
-            out.try_reserve_exact(len)?;
-            out.resize(len, 0);
-            match self.decode_into(src, &mut out) {
-                Ok(written) => {
-                    out.truncate(written);
-                    out.shrink_to_fit();
-                    return Ok(out);
-                }
-                Err(Error::DstSizeTooSmall) if len < most => {
-                    // grows from any guess, 0 included
-                    len = len.saturating_mul(2).max(FIRST_GUESS_MIN).min(most);
-                }
-                Err(error) => return Err(error),
-            }
+        // With room for the bound, the result is that of room for `most`.
+        let len = content_bound(src).min(most);
+        let mut out = Vec::new();
+        out.try_reserve_exact(len)?;
+        out.resize(len, 0);
+        let written = self.decode_into(src, &mut out)?;
+        out.truncate(written);
+        // compressed blocks that are not full
+        if out.capacity() - written > written {
+            out.shrink_to_fit();
         }
+        Ok(out)
     }
 
     fn decode(&mut self, mut src: &[u8], dst: &mut [u8], is_prefix: bool) -> Result<usize> {

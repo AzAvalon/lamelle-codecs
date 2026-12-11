@@ -223,3 +223,26 @@ fn a_first_frame_of_size_0_does_not_stop_decode_to_vec() {
         );
     }
 }
+
+/// The headers bound what frames without a size decode to: one vector of that size, not
+/// guesses that grow.
+#[test]
+fn decode_to_vec_allocates_what_the_headers_bound() {
+    // 3 frames of 2 RLE blocks of 3000 bytes, a skippable frame in front
+    let skippable = [0x50, 0x2A, 0x4D, 0x18, 0x02, 0x00, 0x00, 0x00, 0xAA, 0xBB];
+    let frame = rle_frame(17, 2, 3000);
+    let frames = [&skippable[..], &frame, &frame, &frame].concat();
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frames, 1 << 30));
+    assert_eq!(result, Ok(vec![b'x'; 18000]));
+    assert!(largest < 32 << 10, "{largest}");
+    let (largest, result) = largest_allocation(|| Decoder::new().decode_to_vec(&frames, 18000));
+    assert_eq!(
+        result.map(|it| (it.len(), it.capacity())),
+        Ok((18000, 18000))
+    );
+    assert!(largest < 32 << 10, "{largest}");
+    assert_eq!(
+        Decoder::new().decode_to_vec(&frames, 17999),
+        Err(Error::DstSizeTooSmall)
+    );
+}
